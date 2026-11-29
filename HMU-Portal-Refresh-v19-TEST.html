@@ -3456,17 +3456,6 @@ html[data-hp-refresh-panel] body.hp-student-sidebar #hp-panel-refresh-placeholde
   }
 }
 </style>
-<style id="hmu-mobile-white-academic-v21">
-/* Preserve the current white page surfaces; use the original academic card styles. */
-@media (max-width: 767px) {
-  body.hp-workspace:not(.hp-white-workspace) {
-    background-color: #ffffff;
-  }
-  body.hp-workspace :is(#home-page,#stage2-page,#s2block-page,#subject-page,#split-page,#resources-page) {
-    background: #ffffff;
-  }
-}
-</style>
 </head>
 
 <body class="hp-lock">
@@ -6275,10 +6264,22 @@ function hpsRemovePanelEntry(){
  const st={...(history.state||{})};delete st.hpAnnEntry;delete st.hpTimetableEntry;
  annHide();ttHide();history.replaceState(st,'',location.pathname+location.search);hpsSync();
 }
-function hpsResources(){if(account?.role!=='student')return;closePush();closeProfile();hpsSetDrawer(false);
+// Explicit mobile tab navigation starts at the top; ordinary browser/PDF Back retains its own restoration.
+function hpsMobileAcademicTop(){
+ const reset=()=>{
+  if(account?.role!=='student'||hpsMedia.matches||ttDialog.open||annDialog.open||location.hash===TT_HASH||location.hash===ANN_HASH||history.state?.v!==root().v)return;
+  if(mhScrollCancel)mhScrollCancel();
+  window.scrollTo({top:0,left:0,behavior:'instant'});
+ };
+ reset();
+ // Browser history may restore its saved offset after popstate listeners finish.
+ requestAnimationFrame(()=>requestAnimationFrame(reset));
+}
+function hpsResources(resetMobileScroll=false){if(account?.role!=='student')return;closePush();closeProfile();hpsSetDrawer(false);
+ const resetTop=resetMobileScroll===true&&!hpsMedia.matches;
  if(hpsRefreshPanel()&&!ttDialog.open&&!annDialog.open)hpsRemovePanelEntry();
- if(ttDialog.open||annDialog.open){const entered=history.state?.hpAnnEntry===true||history.state?.hpTimetableEntry===true;if(entered){window.addEventListener('popstate',()=>{if(account?.role==='student'&&scope.length&&history.state?.v!==root().v)go(root());},{once:true});if(ttDialog.open)ttClose();else annClose();return;}hpsRemovePanelEntry();}
- const r=root();if(history.state?.v!==r.v||routeScope(history.state)?.stage!==routeScope(r)?.stage)go(r);hpsSync();}
+ if(ttDialog.open||annDialog.open){const entered=history.state?.hpAnnEntry===true||history.state?.hpTimetableEntry===true;if(entered){window.addEventListener('popstate',()=>{if(account?.role==='student'&&scope.length&&history.state?.v!==root().v)go(root());if(resetTop)hpsMobileAcademicTop();},{once:true});if(ttDialog.open){if(resetTop)ttScroll=0;ttClose();}else annClose();return;}hpsRemovePanelEntry();}
+ const r=root();if(history.state?.v!==r.v||routeScope(history.state)?.stage!==routeScope(r)?.stage)go(r);hpsSync();if(resetTop)hpsMobileAcademicTop();}
 hpsRes.onclick=hpsResources;
 hpsDrawer.onclick=()=>{hpsSetDrawer(!document.body.classList.contains('hps-drawer-open'));if(document.body.classList.contains('hps-drawer-open'))hpsRes.focus();};
 el('hps-drawer-close').onclick=hpsBackdrop.onclick=()=>{closePush();closeProfile();hpsSetDrawer(false);hpsDrawer.focus();};
@@ -6370,7 +6371,7 @@ for(const b of hmTabs)b.addEventListener('click',e=>{
  const tab=b.dataset.hmTab;
  if(tab==='profile'){e.stopPropagation();hpsOpenProfile();hmSync();return;}
  closeProfile();closePush();
- if(tab==='overview'||tab==='resources'){hmHome=tab==='overview';hpsResources();}
+ if(tab==='overview'||tab==='resources'){hmHome=tab==='overview';hpsResources(true);}
  else if(tab==='announcements'){
   if(!annApproved||!annEligible())return;
   b.classList.remove('hmu-mobile-tap');void b.offsetWidth;b.classList.add('hmu-mobile-tap');
