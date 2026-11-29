@@ -5,7 +5,20 @@
     
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<style>html.hp-restoring{background:#f5f8fb}</style>
+<style>html.hp-restoring{background:#f5f8fb}
+#hp-admin-tt-restore{display:none}
+html.hp-admin-tt-restoring #hp-admin-tt-restore{display:flex;position:fixed;inset:0;z-index:99990;background:#f6f8fb;padding:16px;pointer-events:auto;font-family:Inter,system-ui,sans-serif;color:#162233}
+#hp-admin-tt-restore .hp-atr-shell{display:flex;flex:1;min-width:0;flex-direction:column;overflow:hidden;background:white;border:1px solid #e7eaf0;border-radius:16px}
+#hp-admin-tt-restore .hp-atr-title{display:flex;align-items:center;gap:12px;padding:20px 24px;border-bottom:1px solid #eef0f3;font-size:17px;font-weight:600;letter-spacing:-.3px}
+#hp-admin-tt-restore .hp-atr-icon{display:grid;place-items:center;width:35px;height:35px;border-radius:9px;background:#1677ff;color:white;font-weight:650;font-size:15px}
+#hp-admin-tt-restore .hp-atr-sub{font-size:11px;color:#7c8797;font-weight:400;margin-top:3px}
+#hp-admin-tt-restore .hp-atr-tools{height:64px;border-bottom:1px solid #eef0f3;display:flex;align-items:center;gap:10px;padding:0 24px}
+#hp-admin-tt-restore .hp-atr-tools span{display:block;height:29px;border-radius:7px;background:#f2f5f9;width:76px}
+#hp-admin-tt-restore .hp-atr-tools span:nth-child(2){width:104px}#hp-admin-tt-restore .hp-atr-tools span:last-child{margin-left:auto;width:112px}
+#hp-admin-tt-restore .hp-atr-grid{flex:1;background-image:linear-gradient(to right,#eef0f3 1px,transparent 1px),linear-gradient(to bottom,#eef0f3 1px,transparent 1px);background-size:calc(100% / 7) 88px;background-position:0 0;margin-left:64px;border-left:1px solid #eef0f3}
+#hp-admin-tt-restore .hp-atr-status{display:none}html.hp-admin-tt-restoring.hp-natural-slow #hp-admin-tt-restore .hp-atr-status{display:block;color:#7c8797;font-size:12px;margin-left:auto;font-weight:400}
+@media(max-width:600px){html.hp-admin-tt-restoring #hp-admin-tt-restore{padding:8px}#hp-admin-tt-restore .hp-atr-title{padding:15px}#hp-admin-tt-restore .hp-atr-tools{padding:0 15px}#hp-admin-tt-restore .hp-atr-grid{margin-left:44px}}
+</style>
 <script id="hp-session-storage-v24">
 (()=>{
  const TAB='hmu-unified-session-v2', SAVED='hmu-unified-remembered-v1';
@@ -27,6 +40,8 @@
  const a=window.__hpSavedSession();
  if(!a?.access_token||!a?.refresh_token||!a?.user?.id||!Number.isFinite(a.expiresAt))return;
  document.documentElement.classList.add('hp-restoring');
+ // The stored role is only a first-paint hint; server verification still gates all data.
+ if(location.hash==='#timetable'&&['super_admin','content_admin','stage_admin','college_admin'].includes(a.uiRole))document.documentElement.classList.add('hp-admin-tt-restoring');
  if(a.uiRole==='student'){
    if(['#timetable','#announcements'].includes(location.hash))document.documentElement.dataset.hpRefreshPanel=location.hash.slice(1);
    else document.documentElement.classList.add('hp-refresh-academic');
@@ -3460,6 +3475,7 @@ html[data-hp-refresh-panel] body.hp-student-sidebar #hp-panel-refresh-placeholde
 </head>
 
 <body class="hp-lock">
+<div id="hp-admin-tt-restore" role="status" aria-label="Restoring timetable" aria-live="polite"><div class="hp-atr-shell"><div class="hp-atr-title"><span class="hp-atr-icon" aria-hidden="true">H</span><div>HMU Academic Portal<div class="hp-atr-sub">Academic timetable</div></div><span class="hp-atr-status">Restoring timetable…</span></div><div class="hp-atr-tools" aria-hidden="true"><span></span><span></span><span></span></div><div class="hp-atr-grid" aria-hidden="true"></div></div></div>
 <section id="hp-session-recovery" hidden role="dialog" aria-modal="true" aria-labelledby="hp-session-recovery-title"><div class="hp-recovery-card"><h2 id="hp-session-recovery-title">Could not reconnect</h2><p>Your session has been kept on this device. Retry to verify your account and return to your academic page.</p><div class="hp-recovery-actions"><button type="button" id="hp-session-retry">Try again</button><button type="button" id="hp-session-signout">Sign out</button></div></div></section>
 <div id="hp-student-refresh-status" role="status">Checking your session…</div>
 <div id="hp-panel-refresh-placeholder" aria-hidden="true" inert><div class="hp-refresh-timetable"><div class="hp-refresh-timetable-inner"><div class="hp-refresh-timetable-head"><i style="width:110px"></i><i style="width:50px"></i></div><div class="hp-refresh-timetable-grid"></div></div></div><div class="hp-refresh-ann"><section><i style="width:62%;height:24px;margin-bottom:24px"></i><i style="width:85%;height:36px"></i><div class="hp-refresh-channel"><i></i><i></i></div><div class="hp-refresh-channel"><i></i><i></i></div><div class="hp-refresh-channel"><i></i><i></i></div></section><section></section></div></div>
@@ -3495,7 +3511,7 @@ html[data-hp-refresh-panel] body.hp-student-sidebar #hp-panel-refresh-placeholde
 <script id="hp-stable-header-startup">
 (()=>{try{
   const root=document.documentElement;
-  if(!root.classList.contains('hp-restoring'))return;
+  if(!root.classList.contains('hp-restoring')||root.classList.contains('hp-admin-tt-restoring'))return;
   const saved=window.__hpSavedSession();
   if(!saved?.access_token||!saved?.refresh_token||!saved?.user?.id||!Number.isFinite(saved.expiresAt))return;
   const st=history.state||{}, names={medicine:'Medicine',dentistry:'Dentistry',pharmacy:'Pharmacy',nursing:'Nursing','health-sciences':'Health Sciences'};
@@ -5414,7 +5430,7 @@ function clearPublicPaint(){
 }
 function paintPublicAcademic(saved){
   if(!document.documentElement.classList.contains('hp-restoring'))return;
-  if(document.documentElement.dataset.hpRefreshPanel){for(const id of publicPaintIds)el(id).inert=true;return;}
+  if(document.documentElement.dataset.hpRefreshPanel||document.documentElement.classList.contains('hp-admin-tt-restoring')){for(const id of publicPaintIds)el(id).inert=true;return;}
   const st=history.state;
   if(!st||!['stage1','stage2','block','s2block','split','res'].includes(st.v))return;
   const sc=routeScope(st);if(!sc)return;
@@ -7476,7 +7492,7 @@ async function verifySavedSession(saved,early,force=false){
   await resolveAccount(grants,studentCheck);
 }
 (async()=>{
-  const finish=()=>{const rootEl=document.documentElement;clearPublicPaint();rootEl.classList.remove('hp-restoring','hp-natural-restoring','hp-natural-slow','hp-refresh-academic');hpsSync();};
+  const finish=()=>{const rootEl=document.documentElement;clearPublicPaint();rootEl.classList.remove('hp-restoring','hp-natural-restoring','hp-natural-slow','hp-refresh-academic','hp-admin-tt-restoring');hpsSync();};
   let saved=null;try{saved=window.__hpSavedSession();}catch{}
   if(!saved?.access_token||!saved?.refresh_token||!saved?.user?.id||!Number.isFinite(saved.expiresAt)){render(null);finish();if(pushMarker())pushAccountLeft();return;}
   setBusy(true);status('');auth=saved;
@@ -7507,7 +7523,7 @@ async function verifySavedSession(saved,early,force=false){
   }finally{setBusy(false);}
 })();
 el('hp-session-retry').onclick=()=>location.reload();
-el('hp-session-signout').onclick=async()=>{el('hp-session-recovery').hidden=true;await logout();document.documentElement.classList.remove('hp-restoring','hp-natural-restoring','hp-natural-slow');};
+el('hp-session-signout').onclick=async()=>{el('hp-session-recovery').hidden=true;await logout();clearPublicPaint();document.documentElement.classList.remove('hp-restoring','hp-natural-restoring','hp-natural-slow','hp-admin-tt-restoring');};
 })();
 </script>
 
