@@ -3484,6 +3484,40 @@ html[data-hp-refresh-panel] body.hp-student-sidebar #hp-panel-refresh-placeholde
   }
 }
 </style>
+<style id="hmu-block-card-soft-solid-v23">
+/* Only academic block cards: exact resting and pill shadows from the design ZIP.
+   Preserve the portal's original geometry and stationary hover interaction. */
+body.hp-workspace #stage2-page .block-grid .block-card,
+body.hp-workspace #subject-page #block-entrance .block-grid .block-card {
+  background: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05),
+    0 8px 18px rgba(15, 23, 42, 0.055),
+    0 18px 34px rgba(15, 23, 42, 0.03);
+}
+body.hp-workspace #stage2-page .block-grid .block-card .block-pill,
+body.hp-workspace #subject-page #block-entrance .block-grid .block-card .block-pill {
+  box-shadow: 0 0 2px rgba(15, 23, 42, 0.04),
+    0 2px 5px -1px rgba(15, 23, 42, 0.05),
+    0 6px 14px -3px rgba(15, 23, 42, 0.045);
+}
+body.hp-workspace #stage2-page .block-grid .block-card.mh-hover,
+body.hp-workspace #subject-page #block-entrance .block-grid .block-card.mh-hover {
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05),
+      0 10px 22px rgba(0, 87, 255, 0.07),
+      0 20px 38px rgba(15, 23, 42, 0.05),
+      0 30px 52px rgba(15, 23, 42, 0.03);
+}
+@media (hover: hover) and (pointer: fine) {
+  body.hp-workspace #stage2-page .block-grid .block-card:hover,
+body.hp-workspace #subject-page #block-entrance .block-grid .block-card:hover {
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05),
+      0 10px 22px rgba(0, 87, 255, 0.07),
+      0 20px 38px rgba(15, 23, 42, 0.05),
+      0 30px 52px rgba(15, 23, 42, 0.03);
+  }
+}
+</style>
 </head>
 
 <body class="hp-lock">
