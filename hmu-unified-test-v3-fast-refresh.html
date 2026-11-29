@@ -5951,6 +5951,8 @@ function startPush(){
         OneSignal.User.PushSubscription.addEventListener('change',paintPush);
         OneSignal.User.addEventListener('change',paintPush);
         OneSignal.Notifications.addEventListener('permissionChange',paintPush);
+        // Refresh the authenticated unread count as soon as a foreground push arrives.
+        OneSignal.Notifications.addEventListener('foregroundWillDisplay',queueInboxLiveRefresh);
         OneSignal.User.addEventListener('userJwtInvalidated',async event=>{
           const id=studentPushId(),epoch=pushEpoch;if(!id||event.externalId!==id)return;
           try{const d=await fetchPushIdentity(id,epoch);if(d&&studentPushId()===id&&epoch===pushEpoch)await OneSignal.updateUserJwt(id,d.jwt);}catch{pushIssue='Account verification unavailable. Retry connection.';paintPush();}
@@ -6159,8 +6161,31 @@ function showPushPreferences(onboarding=false){const id=studentPushId();if(!id)r
 function maybePushOnboarding(id,epoch){if(studentPushId()!==id||epoch!==pushEpoch||nativePushPermission()!=='default'||pushOnboardingSeen(id)||!pushSDK?.Notifications?.isPushSupported()||pushIssue||pushBusy||pushLinked!==id)return;showPushPreferences(true);}
 pushPrefsButton.onclick=()=>showPushPreferences(false);el('hp-push-pref-close').onclick=()=>pushPrefs.close();
 pushPrefs.addEventListener('cancel',()=>{const id=studentPushId();if(id)pushOnboardingSeen(id,true);});
-window.addEventListener('focus',refreshInbox);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshInbox();});
-setInterval(()=>{if(!document.hidden)refreshInbox();},60000);
+// Live unread badge: push is a refresh hint only, never a trusted count.
+// The existing authenticated inbox RPC remains the source of truth.
+let inboxLiveTimer=null;
+function queueInboxLiveRefresh(){
+  if(!inboxCurrent()||document.hidden||!navigator.onLine)return;
+  const owner=inboxOwner,epoch=inboxEpoch;
+  clearTimeout(inboxLiveTimer);
+  let attempts=0;
+  const run=()=>{
+    inboxLiveTimer=null;
+    if(owner!==inboxOwner||epoch!==inboxEpoch||!inboxCurrent()||document.hidden||!navigator.onLine)return;
+    if(inboxLoading||inboxWriting){
+      if(++attempts<=10)inboxLiveTimer=setTimeout(run,500);
+      return;
+    }
+    void refreshInbox();
+  };
+  inboxLiveTimer=setTimeout(run,250);
+}
+window.addEventListener('focus',queueInboxLiveRefresh);
+window.addEventListener('online',queueInboxLiveRefresh);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueInboxLiveRefresh();else{clearTimeout(inboxLiveTimer);inboxLiveTimer=null;}});
+// Pilot fallback for browsers that do not receive foreground push events.
+// Randomize the interval slightly to avoid synchronized requests from many devices.
+setInterval(()=>{if(inboxCurrent()&&!document.hidden&&navigator.onLine&&!inboxLoading&&!inboxWriting)void refreshInbox();},14000+Math.random()*2000);
 
 el('hp-signout').onclick=()=>{closeProfile();logout();};el('hp-mobile-nav').onclick=()=>{const open=el('hp-sidebar').classList.toggle('open');el('hp-backdrop').hidden=!open;el('hp-mobile-nav').setAttribute('aria-expanded',String(open));};el('hp-backdrop').onclick=closeNav;el('hp-refresh-directory').onclick=directory;el('hp-dir-search').oninput=filterDirectory;el('hp-dir-filter').onchange=filterDirectory;el('hp-dir-college').onchange=filterDirectory;{const select=el('hp-dir-college');select.replaceChildren(new Option('All colleges','all'),new Option('University-wide','global'));for(const [key,label] of colleges)select.add(new Option(label,key));}
 // Single-stage administrators see their assigned stage first; an optional test management link stays in the header.
