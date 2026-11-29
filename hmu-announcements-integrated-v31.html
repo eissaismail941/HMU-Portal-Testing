@@ -263,9 +263,38 @@ function time(t){return new Intl.DateTimeFormat('en',{hour:'numeric',minute:'2-d
 function sidebar(){const stages=[...new Set(all.map(c=>c.stage).filter(x=>x!==null))].sort((a,b)=>a-b);$('sideSub').textContent=`College of Medicine · Stage ${stage}`;$('stageScope').innerHTML=stages.length>1?`<select id="stagePick" aria-label="Select stage">${stages.map(n=>`<option value="${n}" ${n===stage?'selected':''}>Stage ${n}</option>`).join('')}</select>`:'';if($('stagePick')){$('stagePick').disabled=busy;$('stagePick').onchange=e=>{stage=Number(e.target.value);closeChat();sidebar()}}let q=$('channelSearch').value.toLowerCase().trim(),sc=$('channels'),top=sc.scrollTop;sc.innerHTML='<div class="sectionlabel">Official channels</div>'+list().filter(c=>title(c).toLowerCase().includes(q)).map(c=>`<button class="channel ${active===c.channel_id?'selected':''}" data-channel="${esc(c.channel_id)}" ${busy?'disabled':''}>${icon(c)}<div class="channel-info"><div class="channel-title">${esc(title(c))}</div><div class="channel-last"></div></div><span class="channel-meta"><span class="channel-time" hidden></span><span class="channel-unread" hidden></span></span></button>`).join('');for(let b of sc.querySelectorAll('[data-channel]'))b.onclick=()=>openChannel(b.dataset.channel);paintSummaries();sc.scrollTop=top;}
 
 function clearDraft(){request=null;draft=null;$('fileInput').value='';$('attachMenu').hidden=true;drawDraft();$('message').value='';$('message').style.height='auto';updateComposer()}
-function closeChat(){saveView(null);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=null;rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;$('layout').classList.remove('inchat');clearDraft();render()}
+// Mobile conversations own a nested history entry; Android Back closes the chat first.
+const ANN_CHAT_STATE='hmuAnnouncementChat';
+const annChatMobile=matchMedia('(max-width:720px)');
+let annChatBackPending=false;
+function annChatHistory(id, push=true){
+    const state={...(history.state||{})}, prev=state[ANN_CHAT_STATE];
+    if(!annChatMobile.matches&&!prev)return;
+    if(prev?.channel===id&&prev?.owner===session?.user?.id)return;
+    state[ANN_CHAT_STATE]={channel:id,owner:session.user.id};
+    if(prev||!push)history.replaceState(state,'');else history.pushState(state,'');
+}
+function annChatClearState(){
+    if(!history.state?.[ANN_CHAT_STATE])return;
+    const state={...history.state};delete state[ANN_CHAT_STATE];history.replaceState(state,'');
+}
+function annChatBack(){
+    if(busy||annChatBackPending)return;
+    if(history.state?.[ANN_CHAT_STATE]){annChatBackPending=true;history.back();}
+    else{closeChat();sidebar();}
+}
+window.addEventListener('popstate',e=>{
+    annChatBackPending=false;
+    if(!session)return;
+    const target=e.state?.[ANN_CHAT_STATE];
+    if(busy){if(active&&!target)annChatHistory(active);toast('Please wait for the current action to finish.');return;}
+    if(target?.owner===session.user.id&&all.some(c=>c.channel_id===target.channel)){
+        if(active!==target.channel){const c=all.find(c=>c.channel_id===target.channel);if(c.stage!=null)stage=c.stage;void openChannel(c.channel_id,false);}
+    }else if(active){closeChat();sidebar();}
+});
+function closeChat(){annChatClearState();saveView(null);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=null;rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;$('layout').classList.remove('inchat');clearDraft();render()}
 function render(bottom=false){let c=channel();$('blank').hidden=!!c;$('chathead').hidden=!c;$('scroll').hidden=!c;$('composer').hidden=!c||!c.can_publish;$('readonly').hidden=!c||c.can_publish;$('pinned').hidden=true;if(!c)return;$('chatIcon').innerHTML=icon(c);$('chatName').textContent=title(c);$('chatDesc').textContent=desc(c);$('recipientNote').textContent='To: '+desc(c);let filtered=rows.filter(m=>!query||m.body.toLowerCase().includes(query)), out=older&&!query?'<button class="older" id="olderBtn">Load earlier messages</button>':'';let d='';for(const m of filtered){let next=day(m.created_at);if(next!==d){out+=`<div class="date">${esc(next)}</div>`;d=next}out+=`<article class="msg ${m.is_mine?'mine':''}" id="m-${esc(m.message_id)}">${m.is_mine?'':'<div class="mini">HMU</div>'}${m.is_mine?messageButton(m):''}<div class="bubble ${isPhoto(m.attachment)?'photo-bubble':''}" data-bubble="${esc(m.message_id)}">${m.is_mine?'':`<div class="sender">Administration ${svg('shield')}</div>`}${isPhoto(m.attachment)?attachmentCard(m.attachment)+(m.body===m.attachment.file_name?'':`<div class="text">${esc(m.body)}</div>`):`<div class="text">${esc(m.body)}</div>${attachmentCard(m.attachment)}`}<div class="meta">${m.is_pinned?svg('pin'):''}${m.edited_at?'Edited · ':''}${esc(time(m.created_at))}${m.is_mine?svg('check'):''}</div></div>${m.is_mine?'':messageButton(m)}</article>`}if(!filtered.length)out+=`<div class="empty" style="min-height:220px"><div><div class="empty-icon">${svg('chat')}</div><strong>${loading?'Loading announcements…':query?'No matching messages':'No announcements loaded'}</strong><p>${loading?'Connecting to HMU':query?'Try another search.':'New official announcements will appear here.'}</p></div></div>`;$('stream').innerHTML=out;bindMessageActions();bindAttachments();let p=rows.filter(m=>m.is_pinned).at(-1);if(p&&!query){$('pinned').hidden=false;$('pinText').textContent=p.body;$('pinned').onclick=()=>$('m-'+p.message_id)?.scrollIntoView({block:'center',behavior:'smooth'})}if($('olderBtn'))$('olderBtn').onclick=()=>load(true);if(bottom)requestAnimationFrame(()=>{$('scroll').scrollTop=$('scroll').scrollHeight});updateComposer()}
-async function openChannel(id){if(busy||!all.some(c=>c.channel_id===id))return;closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=id;saveView(id);rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;clearDraft();$('layout').classList.add('inchat');sidebar();await load();if(active===id){startLive();queueRead();}}
+async function openChannel(id,recordHistory=true){if(busy||!all.some(c=>c.channel_id===id))return;if(recordHistory)annChatHistory(id);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=id;saveView(id);rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;clearDraft();$('layout').classList.add('inchat');sidebar();await load();if(active===id){startLive();queueRead();}}
 async function load(previous=false,automatic=false){
     if(!active||loading)return false;
     const g=generation,c=active,before=previous?rows[0]?.message_id:null;
@@ -331,12 +360,12 @@ async function enterSession(restoring=false){
     if(!Array.isArray(data))throw Error('Could not load announcement previews. Try again.');
     all=ch;acceptSummaries(data);
     const stages=all.map(c=>c.stage).filter(x=>x!==null);stage=stages.includes(2)?2:stages[0]||2;applyIdentity();
-    const requested=new URLSearchParams(location.search).get('channel');const previous=restoring?(requested||savedView()):null,permitted=all.find(c=>c.channel_id===previous);if(permitted?.stage!=null)stage=permitted.stage;
+    const requested=new URLSearchParams(location.search).get('channel');const chatState=history.state?.[ANN_CHAT_STATE];const previous=restoring?((chatState?.owner===session.user.id?chatState.channel:null)||requested||savedView()):null,permitted=all.find(c=>c.channel_id===previous);if(permitted?.stage!=null)stage=permitted.stage;
     sidebar();render(); // Complete and sort the list while the app is still hidden.
     $('login').hidden=true;$('appRoot').hidden=false;$('bootRoot').hidden=true;planSummaries();
-    if(permitted)openChannel(permitted.channel_id);else if(restoring)saveView(null);
+    if(permitted)openChannel(permitted.channel_id);else if(restoring){annChatClearState();saveView(null);}
 }
-$('roleBtn').onclick=null;$('channelSearch').oninput=sidebar;$('backBtn').onclick=()=>{if(!busy){closeChat();sidebar()}};$('searchBtn').onclick=()=>{$('chatSearch').hidden=!$('chatSearch').hidden;if(!$('chatSearch').hidden)$('msgSearch').focus();else{query='';$('msgSearch').value='';render()}};$('closeSearch').onclick=()=>{$('chatSearch').hidden=true;query='';$('msgSearch').value='';render()};$('msgSearch').oninput=e=>{query=e.target.value.toLowerCase().trim();render()};$('infoBtn').onclick=()=>refreshChannels();$('message').oninput=()=>{let m=$('message');m.style.height='auto';m.style.height=Math.min(m.scrollHeight,120)+'px';updateComposer()};$('message').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}};$('sendBtn').onclick=send;
+$('roleBtn').onclick=null;$('channelSearch').oninput=sidebar;$('backBtn').onclick=annChatBack;$('searchBtn').onclick=()=>{$('chatSearch').hidden=!$('chatSearch').hidden;if(!$('chatSearch').hidden)$('msgSearch').focus();else{query='';$('msgSearch').value='';render()}};$('closeSearch').onclick=()=>{$('chatSearch').hidden=true;query='';$('msgSearch').value='';render()};$('msgSearch').oninput=e=>{query=e.target.value.toLowerCase().trim();render()};$('infoBtn').onclick=()=>refreshChannels();$('message').oninput=()=>{let m=$('message');m.style.height='auto';m.style.height=Math.min(m.scrollHeight,120)+'px';updateComposer()};$('message').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}};$('sendBtn').onclick=send;
 $('attachBtn').onclick=()=>{if(!busy&&channel()?.can_publish)$('attachMenu').hidden=!$('attachMenu').hidden;};
 $('photoBtn').onclick=()=>chooseFile('image/jpeg,image/png,image/webp');$('docBtn').onclick=()=>chooseFile('application/pdf,.pdf');$('fileInput').onchange=selectFile;
 $('modal').addEventListener('close',()=>{if(!$('modal').open)disposePreview();});
