@@ -3366,6 +3366,7 @@ body.hp-student-sidebar #hp-ann-dialog .hp-ann-bar{display:none!important}
  #hmu-mobile-sculpted .hmu-mobile-outer{padding-bottom:8px}
  #hmu-mobile-sculpted .hmu-mobile-center-slot{position:relative;height:100%;display:flex;justify-content:center}
  #hmu-mobile-sculpted .hmu-mobile-center{position:absolute;top:7px;width:44px;height:44px;border-radius:50%;background:linear-gradient(155deg,#3B91FF 0%,#1677FF 100%);box-shadow:0 2px 6px rgba(22,119,255,.13);transition:box-shadow .2s ease}
+ #hmu-mobile-sculpted #hmu-mobile-ann-unread:not([hidden]){position:absolute;z-index:2;top:2px;left:calc(50% + 10px);min-width:19px;height:19px;padding:0 4px;display:grid;place-items:center;border:2px solid #fff;border-radius:999px;background:#e53946;color:#fff;font:750 10px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px #0f172a18;pointer-events:none;white-space:nowrap}
  #hmu-mobile-sculpted .hmu-mobile-center[aria-current=page]{background:linear-gradient(155deg,#2B87FF 0%,#1677FF 60%,#0D63E5 100%);box-shadow:0 2px 7px rgba(22,119,255,.18)}
  #hmu-mobile-sculpted .hmu-mobile-center:active{transform:scale(.93)}
  #hmu-mobile-sculpted .hmu-mobile-center.hmu-mobile-tap{animation:hmuMobilePress 320ms cubic-bezier(.22,1.25,.36,1) both}
@@ -3478,7 +3479,7 @@ html[data-hp-refresh-panel] body.hp-student-sidebar #hp-panel-refresh-placeholde
               <circle cx="12" cy="11.5" r="1.15" fill="#1677FF"/>
               <circle cx="15.5" cy="11.5" r="1.15" fill="#1677FF"/>
             </g>
-          </svg></button></div><button class="hmu-mobile-outer" type="button" data-hm-tab="timetable" aria-label="Timetable" title="Timetable"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          </svg></button><span id="hmu-mobile-ann-unread" aria-hidden="true" hidden></span></div><button class="hmu-mobile-outer" type="button" data-hm-tab="timetable" aria-label="Timetable" title="Timetable"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="4" y="5.5" width="16" height="14.5" rx="3.5" fill="#9AA4B2" fill-opacity="0.18" stroke="#9AA4B2" stroke-width="1.65"/>
             <path d="M8 3.5V6.25M16 3.5V6.25" stroke="#9AA4B2" stroke-width="1.9" stroke-linecap="round"/>
             <line x1="4.5" y1="9.75" x2="19.5" y2="9.75" stroke="#9AA4B2" stroke-width="1.4" stroke-opacity="0.75"/>
@@ -6034,11 +6035,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pushSDK){
 
 // Account-scoped inbox. No student notification records are cached on the device.
 const inboxList=el('hp-inbox-list'),inboxSummary=el('hp-inbox-summary'),inboxRead=el('hp-inbox-read'),inboxRefreshButton=el('hp-inbox-refresh'),pushPrefs=el('hp-push-preferences'),pushPrefsButton=el('hp-push-settings');
-let inboxOwner=null,inboxEpoch=0,inboxRows=[],inboxUnread=0,inboxLoading=false,inboxReady=false,inboxError='',inboxWriting=false,inboxTarget=null,annInboxPositions=[];
+let inboxOwner=null,inboxEpoch=0,inboxRows=[],inboxUnread=0,annBadgeUnread=0,annBadgeReady=false,inboxLoading=false,inboxReady=false,inboxError='',inboxWriting=false,inboxTarget=null,annInboxPositions=[];
 const inboxUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function inboxCurrent(){return studentPushId()&&account===inboxOwner;}
+function paintMobileAnnBadge(){
+  const badge=el('hmu-mobile-ann-unread'),button=document.querySelector('#hmu-mobile-sculpted [data-hm-tab="announcements"]');
+  const show=!!inboxCurrent()&&annBadgeReady&&annBadgeUnread>0;
+  badge.hidden=!show;badge.textContent=show?(annBadgeUnread>99?'99+':String(annBadgeUnread)):'';
+  button.setAttribute('aria-label',show?`Announcements, ${annBadgeUnread} unread`:'Announcements');
+}
 function inboxPaint(){
   const eligible=!!inboxCurrent();
+  paintMobileAnnBadge();
   pushDot.hidden=!eligible||!inboxReady||inboxUnread===0;
   pushDot.textContent=inboxUnread>99?'99+':String(inboxUnread);
   pushToggle.setAttribute('aria-label',eligible&&inboxReady&&inboxUnread?`Notifications, ${inboxUnread} unread`:'Notifications');
@@ -6060,7 +6068,7 @@ function inboxPaint(){
   }
   inboxList.append(make('p','Showing the latest 50 updates.','hp-inbox-end'));
 }
-function inboxReset(owner=null){inboxEpoch++;inboxOwner=owner;inboxRows=[];annInboxPositions=[];inboxUnread=0;inboxReady=false;inboxLoading=false;inboxWriting=false;inboxError='';inboxTarget=null;inboxPaint();}
+function inboxReset(owner=null){inboxEpoch++;inboxOwner=owner;inboxRows=[];annInboxPositions=[];inboxUnread=0;annBadgeUnread=0;annBadgeReady=false;inboxReady=false;inboxLoading=false;inboxWriting=false;inboxError='';inboxTarget=null;inboxPaint();}
 async function inboxRPC(name,body,owner,epoch){const t=await token();if(account!==owner||epoch!==inboxEpoch||!inboxCurrent())throw Error('Account changed');return api('/rest/v1/rpc/'+name,{method:'POST',body,token:t});}
 // Fetch two independent authorized inboxes. An announcement failure never hides working lecture notifications.
 const inboxChannel=/^medicine:(?:college|s[1-6]:(?:all|g[1-8]))$/;
@@ -6080,6 +6088,7 @@ async function refreshInbox(){
     const announcements=aOK?ann.value.items.filter(n=>validAnnPosition(n)&&typeof n.channel_title==='string'&&typeof n.title==='string'&&Number.isFinite(Date.parse(n.created_at))).map(n=>({...n,kind:'announcement'})):[];
     annInboxPositions=aOK?ann.value.positions.filter(validAnnPosition):[];
     inboxRows=[...lectures,...announcements].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,50);
+    if(aOK){annBadgeUnread=ann.value.unread;annBadgeReady=true;}
     inboxUnread=(lOK?lecture.value.unread:0)+(aOK?ann.value.unread:0);inboxReady=lOK||aOK;
     if(!lOK||!aOK)inboxError=lOK?'Announcement history unavailable. Tap refresh to retry.':aOK?'Lecture history unavailable. Tap refresh to retry.':'Could not load notifications. Tap refresh to retry.';
   }catch(e){if(epoch===inboxEpoch&&inboxCurrent()){inboxError='Could not load notifications. Tap refresh to retry.';inboxRows=[];annInboxPositions=[];inboxUnread=0;inboxReady=false;}}
