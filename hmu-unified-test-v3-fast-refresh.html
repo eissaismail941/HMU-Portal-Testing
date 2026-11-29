@@ -6086,16 +6086,16 @@ function inboxPaint(){
   inboxSummary.textContent=!eligible?'Notifications are available for student accounts.':inboxError?inboxError:inboxLoading&&!inboxReady?'Checking for updates…':inboxReady?(inboxUnread?`${inboxUnread>99?'99+':inboxUnread} unread`:'You’re all caught up'):'Your academic updates';
   inboxList.replaceChildren();
   if(!eligible||!inboxReady)return;
-  if(!inboxRows.length){const empty=make('div',undefined,'hp-inbox-empty');empty.append(make('span','○','hp-inbox-empty-icon'),make('b','No notifications yet'),make('p','New lectures and announcements will appear here automatically.'));inboxList.append(empty);return;}
+  if(!inboxRows.length){const empty=make('div',undefined,'hp-inbox-empty');empty.append(make('span','○','hp-inbox-empty-icon'),make('b','No notifications yet'),make('p','New lectures, announcements and timetable updates will appear here automatically.'));inboxList.append(empty);return;}
   let lastDay='';
   for(const n of inboxRows){
     const dt=new Date(n.created_at),day=dt.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
     if(day!==lastDay){inboxList.append(make('div',day,'hp-inbox-day'));lastDay=day;}
     const row=make('button',undefined,'hp-inbox-item'+(!n.read_at?' hp-inbox-unread':''));row.type='button';row.setAttribute('aria-label',(n.read_at?'':'Unread: ')+(n.kind==='announcement'?'New '+n.channel_title+' announcement: ':'')+n.title);
-    const symbol=make('span',undefined,'hp-inbox-icon');symbol.innerHTML=n.kind==='announcement'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.4-3.2A7.5 7.5 0 1 1 20 11.5Z M9 10h6M9 13h4"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></svg>';
-    const words=make('span',undefined,'hp-inbox-words');words.append(make('span',n.kind==='announcement'?(n.channel_title==='All groups'?'New Stage '+n.stage+' announcement':n.channel_title==='All Medicine students'?'New Medicine announcement':'New '+n.channel_title+' announcement'):'New '+n.subject+' lecture','hp-inbox-heading'),make('span',n.title+(n.label?' · '+n.label:''),'hp-inbox-title'),make('span',dt.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),'hp-inbox-time'));
+    const symbol=make('span',undefined,'hp-inbox-icon');symbol.innerHTML=n.kind==='timetable'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m2 0h3"/></svg>':n.kind==='announcement'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.4-3.2A7.5 7.5 0 1 1 20 11.5Z M9 10h6M9 13h4"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></svg>';
+    const words=make('span',undefined,'hp-inbox-words');words.append(make('span',n.kind==='timetable'?n.heading:n.kind==='announcement'?(n.channel_title==='All groups'?'New Stage '+n.stage+' announcement':n.channel_title==='All Medicine students'?'New Medicine announcement':'New '+n.channel_title+' announcement'):'New '+n.subject+' lecture','hp-inbox-heading'),make('span',n.title+(n.label?' · '+n.label:''),'hp-inbox-title'),make('span',dt.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),'hp-inbox-time'));
     row.append(symbol,words);if(!n.read_at)row.append(make('span',undefined,'hp-inbox-blue-dot'));
-    row.onclick=()=>n.kind==='announcement'?inboxOpenAnnouncement(n):inboxOpenLecture(n);inboxList.append(row);
+    row.onclick=()=>n.kind==='timetable'?inboxOpenTimetable(n):n.kind==='announcement'?inboxOpenAnnouncement(n):inboxOpenLecture(n);inboxList.append(row);
   }
   inboxList.append(make('p','Showing the latest 50 updates.','hp-inbox-end'));
 }
@@ -6108,51 +6108,54 @@ async function refreshInbox(){
   if(!inboxCurrent()||inboxLoading||inboxWriting)return;const owner=inboxOwner,epoch=inboxEpoch;
   inboxLoading=true;inboxError='';inboxPaint();
   try{
-    const [lecture,ann]=await Promise.allSettled([
+    const [lecture,ann,timetable]=await Promise.allSettled([
       inboxRPC('hmu_pilot_inbox_list',{},owner,epoch),
-      inboxRPC('hmu_ann_pilot_inbox_list_v2',{},owner,epoch)
+      inboxRPC('hmu_ann_pilot_inbox_list_v2',{},owner,epoch),
+      inboxRPC('hmu_tt_inbox_list_v1',{},owner,epoch)
     ]);
     if(epoch!==inboxEpoch||!inboxCurrent())return;
     const valid=x=>x.status==='fulfilled'&&Array.isArray(x.value?.items)&&Number.isSafeInteger(x.value.unread)&&x.value.unread>=0;
-    const lOK=valid(lecture),aOK=valid(ann)&&Array.isArray(ann.value.positions);
+    const lOK=valid(lecture),aOK=valid(ann)&&Array.isArray(ann.value.positions),tOK=valid(timetable);
     const lectures=lOK?lecture.value.items.filter(n=>inboxUUID.test(n.id)&&n.stage===scope[0]?.stage&&typeof n.title==='string'&&typeof n.subject==='string'&&Number.isFinite(Date.parse(n.created_at))).map(n=>({...n,kind:'lecture'})):[];
     const announcements=aOK?ann.value.items.filter(n=>validAnnPosition(n)&&typeof n.channel_title==='string'&&typeof n.title==='string'&&Number.isFinite(Date.parse(n.created_at))).map(n=>({...n,kind:'announcement'})):[];
     annInboxPositions=aOK?ann.value.positions.filter(validAnnPosition):[];
-    inboxRows=[...lectures,...announcements].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,50);
+    const timetableRows=tOK?timetable.value.items.filter(n=>inboxUUID.test(n.id)&&['Timetable published','Timetable updated'].includes(n.heading)&&typeof n.title==='string'&&Number.isFinite(Date.parse(n.created_at))).map(n=>({...n,kind:'timetable'})):[];
+    inboxRows=[...lectures,...announcements,...timetableRows].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,50);
     if(aOK){
       annBadgeUnread=ann.value.unread;annBadgeReady=true;
       // The channel iframe retrieves its own authorized summaries. Send only an invalidation hint.
       const snapshot=JSON.stringify([annBadgeUnread,announcements.map(n=>[n.channel_id,n.message_id,n.read_at]),annInboxPositions.map(n=>[n.channel_id,n.message_id])]);
       if(snapshot!==annInboxSnapshot){annInboxSnapshot=snapshot;annSummaryRefreshHint();}
     }
-    inboxUnread=(lOK?lecture.value.unread:0)+(aOK?ann.value.unread:0);inboxReady=lOK||aOK;
-    if(!lOK||!aOK)inboxError=lOK?'Announcement history unavailable. Tap refresh to retry.':aOK?'Lecture history unavailable. Tap refresh to retry.':'Could not load notifications. Tap refresh to retry.';
+    inboxUnread=(lOK?lecture.value.unread:0)+(aOK?ann.value.unread:0)+(tOK?timetable.value.unread:0);inboxReady=lOK||aOK||tOK;
+    if(!lOK||!aOK||!tOK){const unavailable=[!lOK?'Lecture':null,!aOK?'Announcement':null,!tOK?'Timetable':null].filter(Boolean);inboxError=inboxReady?unavailable.join(', ')+' history unavailable. Tap refresh to retry.':'Could not load notifications. Tap refresh to retry.';}
   }catch(e){if(epoch===inboxEpoch&&inboxCurrent()){inboxError='Could not load notifications. Tap refresh to retry.';inboxRows=[];annInboxPositions=[];inboxUnread=0;inboxReady=false;}}
   finally{if(epoch===inboxEpoch){inboxLoading=false;inboxPaint();}}
 }
 // Acknowledge only the loaded notification snapshot, not newer server-side events.
 function autoReadInbox(){
   if(!inboxCurrent()||!inboxReady||inboxWriting)return;
-  const rows=inboxRows.filter(n=>!n.read_at),ids=[],latest=new Map();
+  const rows=inboxRows.filter(n=>!n.read_at),ids=[],ttIds=[],latest=new Map();
   for(const n of rows){
     if(n.kind==='lecture'&&inboxUUID.test(n.id))ids.push(n.id);
+    else if(n.kind==='timetable'&&inboxUUID.test(n.id))ttIds.push(n.id);
     else if(n.kind==='announcement'&&validAnnPosition(n)){
       const old=latest.get(n.channel_id);
       if(!old||old.message_id<n.message_id)latest.set(n.channel_id,{channel_id:n.channel_id,message_id:n.message_id});
     }
   }
-  if(ids.length||latest.size)void markInbox(ids,[...latest.values()],true);
+  if(ids.length||ttIds.length||latest.size)void markInbox(ids,[...latest.values()],true,ttIds);
 }
-async function markInbox(ids,explicitPositions=null,optimistic=false){
+async function markInbox(ids,explicitPositions=null,optimistic=false,ttIds=ids===null?null:[]){
   if(!inboxCurrent()||inboxWriting||!inboxReady)return;const owner=inboxOwner;
   const positions=explicitPositions??(ids===null?annInboxPositions.slice():[]);
-  if(ids!==null&&!ids.length&&!positions.length)return;
+  if(ids!==null&&!ids.length&&!positions.length&&ttIds!==null&&!ttIds.length)return;
   inboxEpoch++;const writeEpoch=inboxEpoch;inboxLoading=false;inboxWriting=true;
   const previousRows=inboxRows,previousUnread=inboxUnread;
   if(optimistic){
-    const selected=new Set(ids),watermarks=new Map(positions.map(p=>[p.channel_id,p.message_id]));let acknowledged=0;
+    const selected=new Set(ids),ttSelected=new Set(ttIds),watermarks=new Map(positions.map(p=>[p.channel_id,p.message_id]));let acknowledged=0;
     inboxRows=inboxRows.map(n=>{
-      if(n.read_at||!(n.kind==='lecture'?selected.has(n.id):n.message_id<=(watermarks.get(n.channel_id)??0)))return n;
+      if(n.read_at||!(n.kind==='lecture'?selected.has(n.id):n.kind==='timetable'?ttSelected.has(n.id):n.message_id<=(watermarks.get(n.channel_id)??0)))return n;
       acknowledged++;return {...n,read_at:new Date().toISOString()};
     });
     inboxUnread=Math.max(0,inboxUnread-acknowledged);
@@ -6160,6 +6163,7 @@ async function markInbox(ids,explicitPositions=null,optimistic=false){
   inboxPaint();let failed=false;
   try{
     const jobs=ids===null||ids.length?[inboxRPC('hmu_pilot_inbox_read',{p_ids:ids},owner,writeEpoch)]:[];
+    if(ttIds===null||ttIds.length)jobs.push(inboxRPC('hmu_tt_inbox_read_v1',{p_ids:ttIds},owner,writeEpoch).then(v=>{if(!Number.isInteger(v)||v<0)throw Error('Read failed');}));
     jobs.push(...positions.map(p=>inboxRPC('hmu_ann_pilot_mark_notification_read',{p_channel_id:p.channel_id,p_seen_message_id:p.message_id},owner,writeEpoch).then(v=>{if(v!==true)throw Error('Read failed');})));
     const results=await Promise.allSettled(jobs);
     if(results.some(x=>x.status==='rejected'))throw Error('Some notifications could not be marked as read');
@@ -6174,6 +6178,10 @@ async function inboxOpenAnnouncement(n){
   if(!annApproved)await annCheck();
   if(owner!==inboxOwner||epoch!==inboxEpoch||!inboxCurrent()||!annApproved)return;
   closePush();annOpen(n.channel_id);
+}
+function inboxOpenTimetable(n){
+  if(!inboxCurrent()||!inboxRows.includes(n)||n.kind!=='timetable'||!ttEligible())return;
+  closePush();ttOpen();
 }
 function inboxOpenLecture(n){
   if(!inboxCurrent()||!inboxRows.includes(n))return;
