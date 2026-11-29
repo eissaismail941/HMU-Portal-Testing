@@ -247,8 +247,11 @@ function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(
 async function api(path,body,token){const c=new AbortController(), t=setTimeout(()=>c.abort(),18000);try{const r=await fetch(URL_BASE+path,{method:'POST',headers:{apikey:PUB,Accept:'application/json','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),signal:c.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});const d=await r.json().catch(()=>null);if(!r.ok){let e=new Error(d?.message||d?.msg||d?.error_description||'Request failed');e.status=r.status;throw e}return d}catch(e){if(e.name==='AbortError')throw Error('Connection timed out. Try again.');throw e}finally{clearTimeout(t)}}
 const VIEW_KEY='hmu-ann-integrated-view';
 let remember=false,authBusy=false;
-function savedView(){try{const v=JSON.parse(sessionStorage.getItem(VIEW_KEY)||'null');return v&&v.user===session?.user.id&&typeof v.channel==='string'?v.channel:null;}catch{return null;}}
-function saveView(id){try{if(session?.user.id&&id)sessionStorage.setItem(VIEW_KEY,JSON.stringify({user:session.user.id,channel:id}));else if(session)sessionStorage.removeItem(VIEW_KEY);}catch{}}
+// Mobile portal tabs reopen the channel list, not the last conversation.
+// Explicit channel links and nested Back/Forward history remain independent.
+const annPortalMobile=matchMedia('(max-width:767px)');
+function savedView(){try{if(annPortalMobile.matches)return null;const v=JSON.parse(sessionStorage.getItem(VIEW_KEY)||'null');return v&&v.user===session?.user.id&&typeof v.channel==='string'?v.channel:null;}catch{return null;}}
+function saveView(id){try{if(annPortalMobile.matches){sessionStorage.removeItem(VIEW_KEY);return;}if(session?.user.id&&id)sessionStorage.setItem(VIEW_KEY,JSON.stringify({user:session.user.id,channel:id}));else if(session)sessionStorage.removeItem(VIEW_KEY);}catch{}}
 function showLogin(){ $('bootRoot').hidden=true;$('appRoot').hidden=true;$('login').hidden=true;$('integrated-error').hidden=false; }
 function showBoot(){ $('integrated-error').hidden=true;$('login').hidden=true;$('appRoot').hidden=true;$('bootRoot').hidden=false; }
 async function token(){if(!session)throw Error('Portal session unavailable');return parent.__hmuAnnouncementsBridge.access(window,session.user.id);}
