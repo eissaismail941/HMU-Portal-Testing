@@ -543,7 +543,7 @@ window.addEventListener('offline',stopLive);window.addEventListener('online',res
 
 
 // Pilot 6: batched summaries, with a separate foreground-only timer.
-// No additional WebSocket subscriptions; other channels refresh on the timer.
+// No additional WebSocket subscriptions; parent inbox invalidation hints supplement the timer.
 let summaries=new Map(),summaryEpoch=0,summaryTimer=null,summaryWake=null,summaryFlight=false,summaryPending=false;
 let readTimer=null,readFlight=new Map(),readConfirmed=new Map();
 function idNumber(x){const v=Number(x);return Number.isSafeInteger(v)&&v>0?v:0;}
@@ -609,6 +609,12 @@ $('closeSearch').addEventListener('click',queueRead);
 $('searchBtn').addEventListener('click',queueRead);
 function pauseSummaries(){clearTimeout(summaryTimer);clearTimeout(summaryWake);clearTimeout(readTimer);summaryTimer=summaryWake=readTimer=null;}
 function resumeSummaries(){if(summaryEligible()){queueSummaries(0);planSummaries();queueRead();}else pauseSummaries();}
+// Same-origin portal signals a changed authorized inbox snapshot. Never trust a count from a message.
+window.addEventListener('message',event=>{
+    if(parent===window||event.source!==parent||event.origin!==location.origin||event.data?.type!=='hmu-ann-summary-refresh-v1'||!summaryEligible())return;
+    try{if(parent.__hmuAnnouncementsBridge.identity(window).id!==session.user.id)return;}catch{return;}
+    queueSummaries(0);
+});
 document.addEventListener('visibilitychange',resumeSummaries);
 window.addEventListener('offline',pauseSummaries);window.addEventListener('online',resumeSummaries);
 window.addEventListener('pagehide',pauseSummaries);window.addEventListener('pageshow',resumeSummaries);
