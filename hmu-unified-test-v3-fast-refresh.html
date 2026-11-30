@@ -7038,7 +7038,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
   const v=answer.view;
   const fallback=()=>{if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}};
   const str=(s,n=500)=>typeof s==='string'&&s.length<=n;
-  const date=s=>typeof s==='string'&&/^2099-\d{2}-\d{2}$/.test(s)&&validDate(s);
+  const date=s=>{try{return assistantAdvancedDate(s);}catch{return false;}};
   const time=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
   if(!v||!['list','count','summary','least','most','free','conflicts'].includes(v.mode)||!str(v.lead)||!str(v.scope)||!str(v.note)||!Array.isArray(v.detail)||v.detail.length>100){fallback();return;}
   const d=v.detail,weekly=['summary','least','most'].includes(v.mode);
@@ -7120,7 +7120,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
     const answer=data.timetable_answer;
     if(answer!==undefined&&(data.status!=='chat'||!answer||!Array.isArray(answer.lines)||answer.lines.length>101||answer.lines.some(x=>typeof x!=='string'||x.length>500)))throw Error('Unexpected read-only timetable answer. Nothing saved.');
     assistantChatRecord(raw,data.message);
-    if(answer){const bubble=$('assistantChatThread').lastElementChild.querySelector('.chat-bubble');assistantRenderTimetableAnswer(bubble,answer);}
+    if(answer){const bubble=$('assistantChatThread').lastElementChild.querySelector('.chat-bubble');try{assistantRenderTimetableAnswer(bubble,answer);}catch{bubble.textContent=data.message;if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}}}
     input.value='';note($('assistantMsg'),assistantChatHistory.length>=6?'Conversation limit reached. Start a new conversation to continue.':'');return;}
    const create=data?.intent==='create',multi=sc.groups.length>1,live=true;
    if(data?.status!=='ready'||(create?(multi||data.apply_mode!=='create'||data.published_count!==0):data?.intent!=='edit'||data.apply_mode!==(multi?'multi':'published')))throw Error('Unexpected unified proposal. Nothing saved.');
