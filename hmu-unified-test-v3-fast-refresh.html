@@ -6689,6 +6689,26 @@ function ttAdminShow(context,action="manage",sessionId=null){
  #assistantChat .tt-ai-answer-lines{display:grid;gap:0;margin-top:12px;border:1px solid #e5edf6;border-radius:15px;overflow:hidden;background:#fff}
  #assistantChat .tt-ai-answer-line{padding:10px 13px;border-bottom:1px solid #edf1f6;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
  #assistantChat .tt-ai-answer-line:last-child{border-bottom:0}
+ #assistantChat .tt-ai-insight{display:grid;gap:10px;margin:13px 0 2px;min-width:0}
+ #assistantChat .tt-ai-insight-card{background:#fff;border:1px solid #e6edf5;border-radius:17px;padding:15px;min-width:0;box-shadow:0 4px 18px #183e7007;overflow-wrap:anywhere}
+ #assistantChat .tt-ai-insight-head{font-size:11px;letter-spacing:.2px;font-weight:600;color:#59718d;margin-bottom:8px}
+ #assistantChat .tt-ai-insight-title{font-size:15px;font-weight:650;line-height:1.45;color:#192c44}
+ #assistantChat .tt-ai-insight-meta{font-size:12px;color:#596d84;line-height:1.6;overflow-wrap:anywhere}
+ #assistantChat .tt-ai-insight-flex{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+ #assistantChat .tt-ai-insight-time{color:#195cae;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+ #assistantChat .tt-ai-insight-tag{font-size:11px;padding:3px 9px;background:#f0f4f8;color:#50647b;border-radius:8px}
+ #assistantChat .tt-ai-insight-tag.published{background:#eaf3ff;color:#195cae}
+ #assistantChat .tt-ai-insight-chart{display:grid;gap:10px;margin-top:12px}
+ #assistantChat .tt-ai-insight-bar-row{display:grid;grid-template-columns:76px minmax(0,1fr) 30px;align-items:center;gap:10px;font-size:12px;color:#40546c}
+ #assistantChat .tt-ai-insight-track{height:9px;background:#edf2f8;border-radius:10px;overflow:hidden}
+ #assistantChat .tt-ai-insight-fill{height:100%;background:#a9cfff;border-radius:10px}
+ #assistantChat .tt-ai-insight-fill.highlight{background:#1677ff}
+ #assistantChat .tt-ai-insight-num{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+ #assistantChat .tt-ai-insight-note{font-size:11px;color:#64748b;line-height:1.55;overflow-wrap:anywhere}
+ #assistantChat .tt-ai-insight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:9px}
+ #assistantChat .tt-ai-insight-free{background:#f4f8fd;border:1px solid #e5edf7;border-radius:13px;padding:12px}
+ @media(max-width:550px){#assistantChat .tt-ai-insight-card{padding:12px}#assistantChat .tt-ai-insight-bar-row{grid-template-columns:66px minmax(0,1fr) 23px;gap:7px}}
+
  #assistantPanel:has(#assistantChat:not([hidden])) #assistantMsg:not(:empty){margin-top:8px;background:#f0f6fd;color:#365c86;border-radius:13px;padding:12px 15px}
  #assistantPanel:has(#assistantChat:not([hidden])) #assistantMsg[data-error=true]:not(:empty){background:#fff1f1;color:#a82f25}
  #assistantPanel:has(#assistantChat:not([hidden])) #assistantResults .hist-entry{border:1px solid #e8edf3;border-radius:22px;padding:19px;box-shadow:0 7px 24px #1d385509;background:#fff}
@@ -7013,6 +7033,26 @@ function ttAdminShow(context,action="manage",sessionId=null){
  function assistantPilotWeek(){return assistantAdvancedScope()&&assistantAdvancedDate(week)&&assistantAdvancedDate(addDays(week,6))&&new Date(week+'T12:00:00Z').getUTCDay()===6;}
  function assistantChatScope(){if(!assistantPilotWeek())return null;const groups=assistantGroupInputs().filter(x=>x.checked).map(x=>Number(x.value));return assistantGroupsValid(groups)?{week_start:week,groups,group:groups.length===1?groups[0]:undefined}:null;}
  function assistantScopeMatches(a,b){return !!a&&!!b&&a.week_start===b.week_start&&assistantGroupEqual(a.groups,b.groups);}
+
+ function assistantRenderTimetableAnswer(bubble,answer){
+  const v=answer.view;
+  const fallback=()=>{if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}};
+  const str=(s,n=500)=>typeof s==='string'&&s.length<=n;
+  const date=s=>typeof s==='string'&&/^2099-\d{2}-\d{2}$/.test(s)&&validDate(s);
+  const time=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+  if(!v||!['list','count','summary','least','most','free','conflicts'].includes(v.mode)||!str(v.lead)||!str(v.scope)||!str(v.note)||!Array.isArray(v.detail)||v.detail.length>100){fallback();return;}
+  const d=v.detail,weekly=['summary','least','most'].includes(v.mode);
+  if(d.some(r=>!r||typeof r!=='object')||(weekly&&(d.length!==7||d.some(r=>!date(r.date)||!Number.isInteger(r.count)||r.count<0||r.count>500)))||(v.mode==='list'&&d.some(r=>!date(r.date)||!str(r.title,200)||!time(r.start)||!time(r.end)||!str(r.venue,100)||!str(r.groups,30)||!['draft','published'].includes(r.publication)))||(v.mode==='free'&&d.some(r=>!time(r.start)||!time(r.end)))||(v.mode==='conflicts'&&d.some(r=>!date(r.date)||!str(r.first,130)||!str(r.second,130)||!str(r.groups,30)||!time(r.start)||!time(r.end)))||(v.mode==='count'&&d.length)){fallback();return;}
+  const fmtDate=s=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'));
+  const weekday=s=>new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'));
+  const wrap=make('div',undefined,'tt-ai-insight'),card=()=>make('div',undefined,'tt-ai-insight-card');
+  bubble.textContent=v.lead;
+  if(v.mode==='list')for(const r of d){const c=card(),top=make('div',undefined,'tt-ai-insight-flex');top.append(make('div',fmtDate(r.date),'tt-ai-insight-head'),make('span',r.publication==='published'?'Published':'Draft','tt-ai-insight-tag'+(r.publication==='published'?' published':'')));c.append(top,make('div',r.title,'tt-ai-insight-title'),make('div',r.start+'–'+r.end,'tt-ai-insight-time'),make('div',r.venue+' · Group '+r.groups,'tt-ai-insight-meta'));wrap.append(c);}
+  if(weekly){const c=card(),chart=make('div',undefined,'tt-ai-insight-chart'),max=Math.max(1,...d.map(r=>r.count)),extreme=v.mode==='least'?Math.min(...d.map(r=>r.count)):Math.max(...d.map(r=>r.count));c.append(make('div','Weekly workload','tt-ai-insight-title'),make('div','Sessions per day','tt-ai-insight-meta'));for(const r of d){const row=make('div',undefined,'tt-ai-insight-bar-row'),track=make('div',undefined,'tt-ai-insight-track'),fill=make('div',undefined,'tt-ai-insight-fill'+(r.count===extreme?' highlight':''));fill.style.width=(r.count/max*100)+'%';track.append(fill);row.append(make('span',weekday(r.date)),track,make('span',String(r.count),'tt-ai-insight-num'));chart.append(row);}c.append(chart);wrap.append(c);}
+  if(v.mode==='free'&&d.length){const c=card(),grid=make('div',undefined,'tt-ai-insight-grid');c.append(make('div','Unscheduled periods','tt-ai-insight-head'));for(const r of d){const item=make('div',undefined,'tt-ai-insight-free');item.append(make('div',r.start+'–'+r.end,'tt-ai-insight-time'));grid.append(item);}c.append(grid);wrap.append(c);}
+  if(v.mode==='conflicts')for(const r of d){const c=card();c.append(make('div',fmtDate(r.date)+' · Group '+r.groups,'tt-ai-insight-head'),make('div',r.first+' overlaps '+r.second,'tt-ai-insight-title'),make('div',r.start+'–'+r.end,'tt-ai-insight-time'));wrap.append(c);}
+  wrap.append(make('div',v.scope,'tt-ai-insight-meta'),make('div',v.note,'tt-ai-insight-note'));bubble.append(wrap);
+ }
  function assistantChatBubble(role,text){const t=make('div',undefined,'chat-turn'+(role==='user'?' user':''));t.append(make('div',role==='user'?'You':'HMU AI','chat-role'),make('div',text,'chat-bubble'));$('assistantChatThread').append(t);return t;}
  function assistantChatRecord(raw,reply){assistantChatHistory.push(raw);assistantReplyHistory.push(reply);assistantChatBubble('user',raw);assistantChatBubble('assistant',reply);}
  function assistantChatReset(welcome=true){$('assistantLiveNotice').hidden=false;assistantChatHistory=[];assistantReplyHistory=[];$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.':'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
@@ -7080,7 +7120,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
     const answer=data.timetable_answer;
     if(answer!==undefined&&(data.status!=='chat'||!answer||!Array.isArray(answer.lines)||answer.lines.length>101||answer.lines.some(x=>typeof x!=='string'||x.length>500)))throw Error('Unexpected read-only timetable answer. Nothing saved.');
     assistantChatRecord(raw,data.message);
-    if(answer?.lines.length){const bubble=$('assistantChatThread').lastElementChild.querySelector('.chat-bubble');const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}
+    if(answer){const bubble=$('assistantChatThread').lastElementChild.querySelector('.chat-bubble');assistantRenderTimetableAnswer(bubble,answer);}
     input.value='';note($('assistantMsg'),assistantChatHistory.length>=6?'Conversation limit reached. Start a new conversation to continue.':'');return;}
    const create=data?.intent==='create',multi=sc.groups.length>1,live=true;
    if(data?.status!=='ready'||(create?(multi||data.apply_mode!=='create'||data.published_count!==0):data?.intent!=='edit'||data.apply_mode!==(multi?'multi':'published')))throw Error('Unexpected unified proposal. Nothing saved.');
