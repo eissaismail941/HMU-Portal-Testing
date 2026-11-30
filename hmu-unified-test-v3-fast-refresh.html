@@ -6934,7 +6934,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
  const assistantDesc=r=>r.session_date+' · '+String(r.start_time).slice(0,5)+'–'+String(r.end_time).slice(0,5)+' · '+(r.location||'No venue')+' · '+(r.group_numbers?.map(n=>n<=8?'ABCDEFGH'[n-1]:n).join(', ')||'All groups');
  function assistantTime(n){if(!Number.isInteger(n)||n<0||n>=1440)throw Error('The session cannot cross midnight.');return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
  function assistantShowConflicts(result){if(!Array.isArray(result?.conflicts))throw Error('Unexpected conflict check result.');for(const c of result.conflicts)$('assistantResults').append(make('p','Conflict: '+c.proposed+' overlaps '+c.overlapping+' on '+c.date,'help'));return result.conflicts.length>0;}
- $('assistantOpen').onclick=()=>{if(!alive()||busyWrite)return;historyClose();closeEditor();moveClear();assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();$('assistantScope').textContent=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('assistantContextScope').textContent='Context: '+week+' — '+addDays(week,6)+' · '+($('weekGroup').value?'Group '+($('weekGroup').options[$('weekGroup').selectedIndex].text.replace(/^Group /,'')):'All groups (select one group for suggestions)');$('assistantPanel').hidden=false;for(const x of assistantGroupInputs())x.checked=Number(x.value)===Number($('weekGroup').value);const chat=assistantPilotWeek();$('assistantChat').hidden=!chat;$('assistantLegacy').hidden=!!chat;assistantChatReset(!!chat);root.querySelector('.shell').scrollTop=0;};
+ $('assistantOpen').onclick=()=>{if(!alive()||busyWrite)return;historyClose();closeEditor();moveClear();assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();$('assistantScope').textContent=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('assistantContextScope').textContent='Context: '+week+' — '+addDays(week,6)+' · '+($('weekGroup').value?'Group '+($('weekGroup').options[$('weekGroup').selectedIndex].text.replace(/^Group /,'')):'All groups (select one group for suggestions)');$('assistantPanel').hidden=false;for(const x of assistantGroupInputs())x.checked=Number(x.value)===Number($('weekGroup').value);const chat=assistantPilotWeek()||assistantAcademicWeek();$('assistantChat').hidden=!chat;$('assistantLegacy').hidden=!!chat;assistantChatReset(!!chat);root.querySelector('.shell').scrollTop=0;};
  $('assistantExampleMove').onclick=()=>{$('assistantText').value='Move group C Pharm. SGL 4 on 30/11/2026 to 01/12/2026 at 13:00';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
  $('assistantExampleVenue').onclick=()=>{$('assistantText').value='Change venue for group C Pharm. SGL 4 on 30/11/2026 to H8';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
  $('assistantExampleAdvanced').onclick=()=>{$('assistantText').value='Cancel Group C TEST lecture on 7 February 2099';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
@@ -7039,14 +7039,16 @@ function ttAdminShow(context,action="manage",sessionId=null){
  const assistantGroupsValid=(g,min=1)=>Array.isArray(g)&&g.length>=min&&g.length<=8&&g.every(n=>Number.isInteger(n)&&n>=1&&n<=8)&&new Set(g).size===g.length;
  const assistantGroupEqual=(a,b)=>assistantGroupsValid(a)&&assistantGroupsValid(b)&&a.length===b.length&&a.every((n,j)=>n===b[j]);
  function assistantPilotWeek(){return assistantAdvancedScope()&&assistantAdvancedDate(week)&&assistantAdvancedDate(addDays(week,6))&&new Date(week+'T12:00:00Z').getUTCDay()===6;}
- function assistantChatScope(){if(!assistantPilotWeek())return null;const groups=assistantGroupInputs().filter(x=>x.checked).map(x=>Number(x.value));return assistantGroupsValid(groups)?{week_start:week,groups,group:groups.length===1?groups[0]:undefined}:null;}
+ function assistantAcademicDay(d){try{return typeof d==='string'&&/^202[67]-\d{2}-\d{2}$/.test(d)&&assistantDate(d)===d;}catch{return false;}}
+ function assistantAcademicWeek(){return assistantAdvancedScope()&&assistantAcademicDay(week)&&assistantAcademicDay(addDays(week,6))&&new Date(week+'T12:00:00Z').getUTCDay()===6;}
+ function assistantChatScope(){if(!assistantPilotWeek()&&!assistantAcademicWeek())return null;const groups=assistantGroupInputs().filter(x=>x.checked).map(x=>Number(x.value));return assistantGroupsValid(groups)?{week_start:week,groups,group:groups.length===1?groups[0]:undefined}:null;}
  function assistantScopeMatches(a,b){return !!a&&!!b&&a.week_start===b.week_start&&assistantGroupEqual(a.groups,b.groups);}
 
  function assistantRenderTimetableAnswer(bubble,answer){
   const v=answer.view;
   const fallback=()=>{if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}};
   const str=(s,n=500)=>typeof s==='string'&&s.length<=n;
-  const date=s=>{try{return assistantAdvancedDate(s);}catch{return false;}};
+  const date=s=>{try{return assistantAdvancedDate(s)||assistantAcademicDay(s);}catch{return false;}};
   const time=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
   if(!v||!['list','count','summary','least','most','free','conflicts'].includes(v.mode)||!str(v.lead)||!str(v.scope)||!str(v.note)||!Array.isArray(v.detail)||v.detail.length>100){fallback();return;}
   const d=v.detail,weekly=['summary','least','most'].includes(v.mode);
@@ -7055,7 +7057,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
   const weekday=s=>new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'));
   const wrap=make('div',undefined,'tt-ai-insight'),card=()=>make('div',undefined,'tt-ai-insight-card');
   bubble.textContent=v.lead;
-  if(v.mode==='list')for(const r of d){const c=card(),top=make('div',undefined,'tt-ai-insight-flex');top.append(make('div',fmtDate(r.date),'tt-ai-insight-head'),make('span',r.publication==='published'?'Published':'Draft','tt-ai-insight-tag'+(r.publication==='published'?' published':'')));c.append(top,make('div',r.title,'tt-ai-insight-title'),make('div',r.start+'–'+r.end,'tt-ai-insight-time'),make('div',r.venue+' · Group '+r.groups,'tt-ai-insight-meta'));wrap.append(c);}
+  if(v.mode==='list')for(const r of d){const c=card(),top=make('div',undefined,'tt-ai-insight-flex');top.append(make('div',fmtDate(r.date),'tt-ai-insight-head'),make('span',r.publication==='published'?'Published':'Draft','tt-ai-insight-tag'+(r.publication==='published'?' published':'')));c.append(top,make('div',r.title,'tt-ai-insight-title'),...(typeof r.subject==='string'&&r.subject.length<=100?[make('div',r.subject,'tt-ai-insight-meta')]:[]),make('div',r.start+'–'+r.end,'tt-ai-insight-time'),make('div',r.venue+' · Group '+r.groups,'tt-ai-insight-meta'));wrap.append(c);}
   if(weekly){const c=card(),chart=make('div',undefined,'tt-ai-insight-chart'),max=Math.max(1,...d.map(r=>r.count)),extreme=v.mode==='least'?Math.min(...d.map(r=>r.count)):Math.max(...d.map(r=>r.count));c.append(make('div','Weekly workload','tt-ai-insight-title'),make('div','Sessions per day','tt-ai-insight-meta'));for(const r of d){const row=make('div',undefined,'tt-ai-insight-bar-row'),track=make('div',undefined,'tt-ai-insight-track'),fill=make('div',undefined,'tt-ai-insight-fill'+(r.count===extreme?' highlight':''));fill.style.width=(r.count/max*100)+'%';track.append(fill);row.append(make('span',weekday(r.date)),track,make('span',String(r.count),'tt-ai-insight-num'));chart.append(row);}c.append(chart);wrap.append(c);}
   if(v.mode==='free'&&d.length){const c=card(),grid=make('div',undefined,'tt-ai-insight-grid');c.append(make('div','Unscheduled periods','tt-ai-insight-head'));for(const r of d){const item=make('div',undefined,'tt-ai-insight-free');item.append(make('div',r.start+'–'+r.end,'tt-ai-insight-time'));grid.append(item);}c.append(grid);wrap.append(c);}
   if(v.mode==='conflicts')for(const r of d){const c=card();c.append(make('div',fmtDate(r.date)+' · Group '+r.groups,'tt-ai-insight-head'),make('div',r.first+' overlaps '+r.second,'tt-ai-insight-title'),make('div',r.start+'–'+r.end,'tt-ai-insight-time'));wrap.append(c);}
@@ -7063,7 +7065,21 @@ function ttAdminShow(context,action="manage",sessionId=null){
  }
  function assistantChatBubble(role,text){const t=make('div',undefined,'chat-turn'+(role==='user'?' user':''));t.append(make('div',role==='user'?'You':'HMU AI','chat-role'),make('div',text,'chat-bubble'));$('assistantChatThread').append(t);return t;}
  function assistantChatRecord(raw,reply){assistantChatHistory.push(raw);assistantReplyHistory.push(reply);assistantChatBubble('user',raw);assistantChatBubble('assistant',reply);}
- function assistantChatReset(welcome=true){$('assistantLiveNotice').hidden=false;assistantChatHistory=[];assistantReplyHistory=[];$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.':'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
+ function assistantChatReset(welcome=true){
+  const readOnly=assistantAcademicWeek();
+  const notice=$('assistantLiveNotice');notice.hidden=false;
+  if(!notice.dataset.original)notice.dataset.original=notice.textContent;
+  notice.textContent=readOnly?'Academic timetable · Read-only pilot. No AI edits, cancellations or publishing.':notice.dataset.original;
+  const welcomeText=root.querySelector('#assistantChat .cadence-welcome > p');
+  const footer=root.querySelector('#assistantChat .cadence-footer .chat-compose .help');
+  const summary=root.querySelector('#assistantChat .chat-notice summary'),details=root.querySelector('#assistantChat .chat-notice p');
+  const swap=(el,text)=>{if(!el)return;if(!el.dataset.original)el.dataset.original=el.textContent;el.textContent=readOnly?text:el.dataset.original;};
+  swap(welcomeText,'Ask about your academic timetable, published sessions, weekly workload and unscheduled periods.');
+  swap(footer,'HMU AI · read-only pilot');swap(summary,'Read-only pilot · No personal data');
+  swap(details,'Medicine Stage 2, 2026–2027, selected week and groups only. The AI can read scheduled draft and published records; it cannot change them. Test records may still appear. Do not include personal or confidential information. Your questions and recent user messages may be sent to Gemini or Cloudflare Workers AI for interpretation. Actual timetable rows are processed locally by the Worker.');
+  const examples=[['Show all published sessions for the selected groups this week.','Published sessions','See the published academic schedule.'],['Summarize the selected groups’ timetable this week.','Weekly workload','See session counts for each day.'],['Show the selected groups’ sessions on Monday.','Daily timetable','See times and locations.'],['Are there any overlapping sessions this week?','Check overlaps','Review group scheduling conflicts.']];
+  root.querySelectorAll('#assistantChat [data-chat-example]').forEach((b,i)=>{if(!b.dataset.originalExample){b.dataset.originalExample=b.dataset.chatExample;b.dataset.originalLabel=b.firstChild.textContent;b.dataset.originalDetail=b.querySelector('span').textContent;}const e=examples[i];b.dataset.chatExample=readOnly?e[0]:b.dataset.originalExample;b.firstChild.textContent=readOnly?e[1]:b.dataset.originalLabel;b.querySelector('span').textContent=readOnly?e[2]:b.dataset.originalDetail;});
+assistantChatHistory=[];assistantReplyHistory=[];$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?(readOnly?'Hello! Ask me about the selected academic timetable. I can read and analyse sessions; changes are disabled.':'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.'):'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
  function assistantChatValidate(data,sc,live=false,multi=false){
   const fail=()=>{throw Error('Unexpected AI proposal. Nothing saved.');};
   if(data?.status!=='ready'||!Array.isArray(data.changes)||data.changes.length<1||data.changes.length>10||!Array.isArray(data.conflicts)||typeof data.blocked!=='boolean'||data.blocked!==(data.conflicts.length>0))fail();
@@ -7113,7 +7129,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
  $('assistantChatSend').onclick=async()=>{
   if(!alive()||busyWrite||importBusy||$('assistantChat').hidden)return;
   const sc=assistantChatScope(),input=$('assistantChatText'),raw=input.value.trim(),mode='unified';
-  if(!sc){note($('assistantMsg'),'Select at least one group and a fictional 2099 week.',true);return;}
+  if(!sc){note($('assistantMsg'),'Select at least one group and a supported academic or 2099 test week.',true);return;}
   if(raw.length<2||raw.length>500){note($('assistantMsg'),'Enter a message of 2–500 characters.',true);return;}
   if(assistantChatHistory.length>=assistantConversationLimit){note($('assistantMsg'),'This conversation has reached 50 user messages. Review the current proposal or start a new conversation.',true);return;}
   assistantClear();$('assistantReview').hidden=true;lock(true);$('assistantChat').setAttribute('aria-busy','true');note($('assistantMsg'),'HMU AI is checking your request…');
@@ -7130,6 +7146,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
     assistantChatRecord(raw,data.message);
     if(answer){const bubble=$('assistantChatThread').lastElementChild.querySelector('.chat-bubble');try{assistantRenderTimetableAnswer(bubble,answer);}catch{bubble.textContent=data.message;if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}}}
     input.value='';note($('assistantMsg'),assistantChatHistory.length>=assistantConversationLimit?'Conversation limit reached. Start a new conversation to continue.':'');return;}
+   if(assistantAcademicWeek())throw Error('Real timetable changes are disabled in V29.1. Nothing saved.');
    const create=data?.intent==='create',multi=sc.groups.length>1,live=true;
    if(data?.status!=='ready'||(create?(multi||data.apply_mode!=='create'||data.published_count!==0):data?.intent!=='edit'||data.apply_mode!==(multi?'multi':'published')))throw Error('Unexpected unified proposal. Nothing saved.');
    if(create){
@@ -7147,7 +7164,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
  };
  $('assistantApply').onclick=async()=>{
   const p=assistantPlan;
-  if(!p||p.blocked||!$('assistantConfirm').checked||busyWrite||!alive()||p.college!==college.value||p.stage!==Number(stage.value)||(p.conversation&&(!assistantScopeMatches(assistantChatScope(),{week_start:p.week,group:p.group,groups:p.groups})||p.mode!=='unified')))return;
+  if(assistantAcademicWeek()||!p||p.blocked||!$('assistantConfirm').checked||busyWrite||!alive()||p.college!==college.value||p.stage!==Number(stage.value)||(p.conversation&&(!assistantScopeMatches(assistantChatScope(),{week_start:p.week,group:p.group,groups:p.groups})||p.mode!=='unified')))return;
   if(!confirm(p.create?'Create this reviewed draft session? Nothing will be published.':p.published?'Apply '+p.items.length+' reviewed changes, including '+p.published+' published session(s)? Eligible pilot students may be notified immediately. Publication status will not change.':'Apply '+p.items.length+' reviewed draft changes? Nothing will be published.'))return;
   lock(true);
   try{
