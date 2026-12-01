@@ -6686,6 +6686,14 @@ function ttAdminShow(context,action="manage",sessionId=null){
  #assistantChat .chat-turn:not(.user)::before{background:#edf5ff;color:#1677ff;box-shadow:none;border-radius:11px;width:31px;height:31px}
  #assistantChat .chat-turn.user .chat-bubble{background:#edf5ff;color:#244a75;border:1px solid #e5effc;box-shadow:none!important;border-radius:23px 23px 7px 23px;padding:12px 18px;line-height:1.6}
  #assistantChat .chat-turn:not(.user) .chat-bubble{color:#233248;line-height:1.7}
+ #assistantChat .tt-ai-preview-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+ #assistantChat .tt-ai-preview-value{background:#f7f9fc;border:1px solid #edf1f6;border-radius:13px;padding:12px;min-width:0}
+ #assistantChat .tt-ai-preview-value.proposed{background:#f1f7ff;border-color:#d8e9ff}
+ #assistantChat .tt-ai-preview-status{border-top:1px solid #e6edf5;padding:12px 0 8px}
+ #assistantChat .tt-ai-preview-status.caution .tt-ai-insight-title{color:#965b13}
+ #assistantChat .tt-ai-preview-conflict{font-size:12px;line-height:1.55;margin-top:7px;padding:8px 10px;border-radius:8px;background:#fff8ed;color:#79501c}
+ #assistantChat .tt-ai-preview-lock{margin:8px 0;color:#365c86;font-size:12px;font-weight:650}
+ @media(max-width:480px){#assistantChat .tt-ai-preview-compare{grid-template-columns:1fr}}
  #assistantChat .tt-ai-answer-lines{display:grid;gap:0;margin-top:12px;border:1px solid #e5edf6;border-radius:15px;overflow:hidden;background:#fff}
  #assistantChat .tt-ai-answer-line{padding:10px 13px;border-bottom:1px solid #edf1f6;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
  #assistantChat .tt-ai-answer-line:last-child{border-bottom:0}
@@ -6917,11 +6925,11 @@ function ttAdminShow(context,action="manage",sessionId=null){
  async function historyLoad(reset=true,message=''){if(!alive()||busyWrite||importBusy||(!reset&&(!historyHasMore||historyLoading)))return;const seq=++historySeq;historyLoading=true;if(reset){historyCursor=null;historyHasMore=false;$('historyList').replaceChildren();}$('historyMore').hidden=true;note($('historyMsg'),'Loading history…');const active=()=>alive()&&seq===historySeq&&!$('historyPanel').hidden;try{const access=await token();if(!active())return;const q=scopeQuery();q.set('select','id,session_id,operation,actor_id,actor_email,changed_at,before_row,after_row');q.set('order','id.desc');q.set('limit','31');if(historyCursor!==null)q.set('id','lt.'+historyCursor);const data=await api('/rest/v1/hmu_tt_history?'+q,{token:access});if(!active())return;if(!Array.isArray(data))throw Error('Unexpected history response.');const page=data.slice(0,30);for(const h of page)$('historyList').append(historyDraw(h));if(page.length)historyCursor=page[page.length-1].id;historyHasMore=data.length>30;$('historyMore').hidden=!historyHasMore;note($('historyMsg'),message||(!page.length&&reset?'No changes recorded in this college and stage yet.':''));}catch(e){if(active()){note($('historyMsg'),e.message+' Ensure the history SQL has been installed.',true);}}finally{if(active())historyLoading=false;}}
  async function historyRestore(h){if(!alive()||busyWrite||importBusy||historyLoading||$('historyPanel').hidden)return;const title=h.before_row?.title||'this session';if(!confirm((h.operation==='DELETE'?'Restore deleted draft ':'Undo the latest draft edit for ')+title+'? Review the previous values first. This does not publish anything; check scheduling conflicts after restoration.'))return;lock(true);note($('historyMsg'),'Restoring draft…');try{const access=await token();if(!alive())return;const result=await api('/rest/v1/rpc/hmu_tt_restore_history',{method:'POST',token:access,body:{p_history_id:h.id}});if(!alive())return;if(result!==h.session_id)throw Error('Unexpected restore response. Refresh before retrying.');closeEditor();importClear();lock(false);void load('Draft restored successfully.');void historyLoad(true,'Draft restored. A new history entry was recorded.');}catch(e){if(alive()){lock(false);note($('historyMsg'),e.message+' Refresh history before trying again.',true);}}finally{if(alive()&&busyWrite)lock(false);}}
  $('historyOpen').onclick=()=>{if(!alive()||busyWrite||importBusy)return;closeEditor();moveClear();$('historyScope').textContent=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('historyPanel').hidden=false;root.querySelector('.shell').scrollTop=0;void historyLoad();};$('historyRefresh').onclick=()=>void historyLoad();$('historyClose').onclick=historyClose;$('historyMore').onclick=()=>void historyLoad(false);
-  let assistantPlan=null, assistantChatHistory=[], assistantReplyHistory=[];
+  let assistantPlan=null, assistantChatHistory=[], assistantReplyHistory=[], assistantPreviewContext=null;
  const assistantConversationLimit=50, assistantHistoryPairs=12;
  // Keep the full visible thread but send only a bounded recent window. Preserve pair alignment.
  function assistantConversationBody(sc,raw,history,replies){
-  const body={...sc,instruction:raw,history:history.slice(-assistantHistoryPairs),assistant_history:replies.slice(-assistantHistoryPairs)};
+  const body={...sc,instruction:raw,history:history.slice(-assistantHistoryPairs),assistant_history:replies.slice(-assistantHistoryPairs),...(assistantAcademicWeek()&&assistantPreviewContext?{academic_preview_context:assistantPreviewContext}:{})};
   let encoded=JSON.stringify(body);const encoder=new TextEncoder();
   while(body.history.length&&encoder.encode(encoded).byteLength>22000){body.history.shift();body.assistant_history.shift();encoded=JSON.stringify(body);}
   return encoded;
@@ -7044,7 +7052,32 @@ function ttAdminShow(context,action="manage",sessionId=null){
  function assistantChatScope(){if(!assistantPilotWeek()&&!assistantAcademicWeek())return null;const groups=assistantGroupInputs().filter(x=>x.checked).map(x=>Number(x.value));return assistantGroupsValid(groups)?{week_start:week,groups,group:groups.length===1?groups[0]:undefined}:null;}
  function assistantScopeMatches(a,b){return !!a&&!!b&&a.week_start===b.week_start&&assistantGroupEqual(a.groups,b.groups);}
 
+ function assistantRenderAcademicPreview(bubble,p){
+  const text=(v,max)=>typeof v==='string'&&v.length>0&&v.length<=max;
+  const rowValid=r=>r&&text(r.title,200)&&assistantAcademicDay(r.date)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.end)&&text(r.venue,100)&&text(r.groups,30)&&['draft','published'].includes(r.publication);
+  if(!assistantAcademicWeek()||!p||typeof p!=='object')return false;
+  const fmt=d=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+  const wrap=make('div',undefined,'tt-ai-insight');
+  const publication=r=>make('span',r.publication==='published'?'Published':'Draft','tt-ai-insight-tag'+(r.publication==='published'?' published':''));
+  const describe=(r,label)=>{const c=make('div',undefined,'tt-ai-preview-value');c.append(make('div',label,'tt-ai-insight-head'),make('div',fmt(r.date),'tt-ai-insight-meta'),make('div',r.start+'–'+r.end,'tt-ai-insight-time'),make('div',r.venue,'tt-ai-insight-meta'));return c;};
+  if(p.type==='choices'){
+   if(!Array.isArray(p.choices)||p.choices.length<1||p.choices.length>12||!p.choices.every(rowValid))return false;
+   for(const [i,r] of p.choices.entries()){const c=make('div',undefined,'tt-ai-insight-card'),head=make('div',undefined,'tt-ai-insight-flex');head.append(make('span','Option '+(i+1),'tt-ai-insight-head'),publication(r));c.append(head,make('div',r.title,'tt-ai-insight-title'),make('div',fmt(r.date)+' · Group '+r.groups,'tt-ai-insight-meta'),make('div',r.start+'–'+r.end,'tt-ai-insight-time'),make('div',r.venue,'tt-ai-insight-meta'));wrap.append(c);}
+   wrap.append(make('div','Reply with the option number. Nothing saved.','tt-ai-insight-note'));bubble.append(wrap);return true;
+  }
+  if(p.type!=='proposal'||!['move','venue','cancel'].includes(p.action)||!rowValid(p.before)||!rowValid(p.after)||p.before.title!==p.after.title||p.before.publication!==p.after.publication||p.before.groups!==p.after.groups||![p.group_count,p.room_count].every(n=>Number.isInteger(n)&&n>=0&&n<=500)||typeof p.missing_rooms!=='boolean'||!Array.isArray(p.conflicts)||p.conflicts.length>10||!p.conflicts.every(rowValid))return false;
+  const c=make('div',undefined,'tt-ai-insight-card'),top=make('div',undefined,'tt-ai-insight-flex');top.append(make('span','CHANGE PREVIEW','tt-ai-insight-head'),publication(p.before));c.append(top,make('div',p.before.title,'tt-ai-insight-title'),make('div','Group '+p.before.groups+' · Publication status unchanged','tt-ai-insight-meta'));
+  const compare=make('div',undefined,'tt-ai-preview-compare'),before=describe(p.before,'Current session');compare.append(before);
+  if(p.action==='cancel'){const after=make('div',undefined,'tt-ai-preview-value proposed');after.append(make('div','Proposed status','tt-ai-insight-head'),make('div','Cancelled','tt-ai-insight-title'),make('div','Session remains unchanged until saving is enabled.','tt-ai-insight-meta'));compare.append(after);}else{const after=describe(p.after,'Proposed session');after.classList.add('proposed');compare.append(after);}
+  c.append(compare);
+  const conflict=p.group_count>0||p.room_count>0, status=make('div',undefined,'tt-ai-preview-status'+(conflict||p.missing_rooms?' caution':''));status.append(make('div',p.action==='cancel'?'Overlap check not applicable':conflict?'Potential scheduling conflict':p.missing_rooms?'Room availability incomplete':'No overlaps found in visible records','tt-ai-insight-title'));
+  if(p.action!=='cancel')status.append(make('div',p.group_count+' group overlap(s) · '+p.room_count+' exact-room overlap(s)','tt-ai-insight-meta'));
+  if(p.missing_rooms)status.append(make('div','Some room information is missing.','tt-ai-insight-meta'));
+  for(const r of p.conflicts)status.append(make('div',fmt(r.date)+' · '+r.start+'–'+r.end+' · '+r.venue+' · Group '+r.groups+' · '+r.publication,'tt-ai-preview-conflict'));
+  c.append(status,make('div','Preview only · Nothing saved or notified','tt-ai-preview-lock'),make('div','Visible Medicine Stage 2 drafts and published sessions only. Other stages, room aliases and lecturer availability are not checked.','tt-ai-insight-note'));wrap.append(c);bubble.append(wrap);return true;
+ }
  function assistantRenderTimetableAnswer(bubble,answer){
+  if(answer.academic_preview&&assistantRenderAcademicPreview(bubble,answer.academic_preview))return;
   const v=answer.view;
   const fallback=()=>{if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}};
   const str=(s,n=500)=>typeof s==='string'&&s.length<=n;
@@ -7069,17 +7102,17 @@ function ttAdminShow(context,action="manage",sessionId=null){
   const readOnly=assistantAcademicWeek();
   const notice=$('assistantLiveNotice');notice.hidden=false;
   if(!notice.dataset.original)notice.dataset.original=notice.textContent;
-  notice.textContent=readOnly?'Academic timetable · Read-only pilot. No AI edits, cancellations or publishing.':notice.dataset.original;
+  notice.textContent=readOnly?'Academic timetable · Preview only. No changes, cancellations or publishing can be saved.':notice.dataset.original;
   const welcomeText=root.querySelector('#assistantChat .cadence-welcome > p');
   const footer=root.querySelector('#assistantChat .cadence-footer .chat-compose .help');
   const summary=root.querySelector('#assistantChat .chat-notice summary'),details=root.querySelector('#assistantChat .chat-notice p');
   const swap=(el,text)=>{if(!el)return;if(!el.dataset.original)el.dataset.original=el.textContent;el.textContent=readOnly?text:el.dataset.original;};
-  swap(welcomeText,'Ask about your academic timetable, published sessions, weekly workload and unscheduled periods.');
-  swap(footer,'HMU AI · read-only pilot');swap(summary,'Read-only pilot · No personal data');
-  swap(details,'Medicine Stage 2, 2026–2027, selected week and groups only. The AI can read scheduled draft and published records; it cannot change them. Test records may still appear. Do not include personal or confidential information. Your questions and recent user messages may be sent to Gemini or Cloudflare Workers AI for interpretation. Actual timetable rows are processed locally by the Worker.');
+  swap(welcomeText,'Ask about your academic timetable or preview changes to sessions. Nothing is saved.');
+  swap(footer,'HMU AI · preview-only pilot');swap(summary,'Preview-only pilot · No personal data');
+  swap(details,'Medicine Stage 2, 2026–2027, selected week and groups only. The AI can read scheduled draft and published records and preview changes; it cannot save them. Test records may still appear. Do not include personal or confidential information. Your questions and recent user messages may be sent to Gemini or Cloudflare Workers AI for interpretation. Actual timetable rows are processed locally by the Worker.');
   const examples=[['Show all published sessions for the selected groups this week.','Published sessions','See the published academic schedule.'],['Summarize the selected groups’ timetable this week.','Weekly workload','See session counts for each day.'],['Show the selected groups’ sessions on Monday.','Daily timetable','See times and locations.'],['Are there any overlapping sessions this week?','Check overlaps','Review group scheduling conflicts.']];
   root.querySelectorAll('#assistantChat [data-chat-example]').forEach((b,i)=>{if(!b.dataset.originalExample){b.dataset.originalExample=b.dataset.chatExample;b.dataset.originalLabel=b.firstChild.textContent;b.dataset.originalDetail=b.querySelector('span').textContent;}const e=examples[i];b.dataset.chatExample=readOnly?e[0]:b.dataset.originalExample;b.firstChild.textContent=readOnly?e[1]:b.dataset.originalLabel;b.querySelector('span').textContent=readOnly?e[2]:b.dataset.originalDetail;});
-assistantChatHistory=[];assistantReplyHistory=[];$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?(readOnly?'Hello! Ask me about the selected academic timetable. I can read and analyse sessions; changes are disabled.':'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.'):'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
+assistantChatHistory=[];assistantReplyHistory=[];assistantPreviewContext=null;$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?(readOnly?'Hello! Ask me about the selected academic timetable. I can analyse sessions and preview timetable changes; saving is disabled.':'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.'):'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
  function assistantChatValidate(data,sc,live=false,multi=false){
   const fail=()=>{throw Error('Unexpected AI proposal. Nothing saved.');};
   if(data?.status!=='ready'||!Array.isArray(data.changes)||data.changes.length<1||data.changes.length>10||!Array.isArray(data.conflicts)||typeof data.blocked!=='boolean'||data.blocked!==(data.conflicts.length>0))fail();
@@ -7144,9 +7177,10 @@ assistantChatHistory=[];assistantReplyHistory=[];$('assistantChatThread').replac
     const answer=data.timetable_answer;
     if(answer!==undefined&&(data.status!=='chat'||!answer||!Array.isArray(answer.lines)||answer.lines.length>101||answer.lines.some(x=>typeof x!=='string'||x.length>500)))throw Error('Unexpected read-only timetable answer. Nothing saved.');
     assistantChatRecord(raw,data.message);
+    assistantPreviewContext=assistantAcademicWeek()&&data.academic_preview_context&&typeof data.academic_preview_context==='object'&&['choose','preview'].includes(data.academic_preview_context.phase)?data.academic_preview_context:null;
     if(answer){const bubble=$('assistantChatThread').lastElementChild.querySelector('.chat-bubble');try{assistantRenderTimetableAnswer(bubble,answer);}catch{bubble.textContent=data.message;if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}}}
     input.value='';note($('assistantMsg'),assistantChatHistory.length>=assistantConversationLimit?'Conversation limit reached. Start a new conversation to continue.':'');return;}
-   if(assistantAcademicWeek())throw Error('Real timetable changes are disabled in V29.1. Nothing saved.');
+   if(assistantAcademicWeek())throw Error('Real timetable saving is disabled in V29.4. Nothing saved.');
    const create=data?.intent==='create',multi=sc.groups.length>1,live=true;
    if(data?.status!=='ready'||(create?(multi||data.apply_mode!=='create'||data.published_count!==0):data?.intent!=='edit'||data.apply_mode!==(multi?'multi':'published')))throw Error('Unexpected unified proposal. Nothing saved.');
    if(create){
@@ -7160,7 +7194,7 @@ assistantChatHistory=[];assistantReplyHistory=[];$('assistantChatThread').replac
    for(const c of data.changes){const e=make('article',undefined,'hist-entry'),g=make('div',undefined,'hist-grid');e.append(make('h3',c.before.title));if(multi)e.append(make('p','Affected groups: '+c.before.group_numbers.map(n=>'ABCDEFGH'[n-1]).join(', '),'help'));e.append(make('p',c.item.expected_publication_status==='published'?'Published · students may be notified after approval':'Draft · no student notification','help'));g.append(assistantVisualValue('Before',c.before),assistantVisualValue('After',c.after,c.item.action==='cancel'));e.append(g);$('assistantResults').append(e);}
    const blocked=assistantShowConflicts(data);assistantPlan={college:'medicine',stage:2,items,advanced:true,conversation:true,mode,live,multi,published,week:sc.week_start,group:sc.group,groups:sc.groups,blocked};$('assistantReview').hidden=blocked;$('assistantApply').textContent=published?'Save changes & notify eligible students':'Save draft changes';$('assistantReviewHelp').textContent=published?'Published changes remain published. Eligible pilot students may receive instant notifications after approval. Conflicts are rechecked before saving.':'Drafts remain drafts; no student notification. Conflicts are rechecked before saving.';
    note($('assistantMsg'),blocked?'Conflicts detected. No changes can be applied.':(published?'Review the published changes carefully. Eligible pilot students may be notified. Nothing saved.':'Review the proposed draft changes below. Nothing saved.'),blocked);
-  }catch(e){if(alive()){assistantPlan=null;$('assistantReview').hidden=true;note($('assistantMsg'),e.name==='AbortError'?'AI request timed out. Nothing saved.':e.message,true);}}finally{clearTimeout(timer);$('assistantChat').removeAttribute('aria-busy');if(alive()){lock(false);assistantEnable();resizeAssistantComposer();if(!$('assistantPanel').hidden&&!$('assistantChat').hidden){const shell=root.querySelector('.shell');shell.scrollTop=shell.scrollHeight;}}}
+  }catch(e){if(alive()){assistantPlan=null;$('assistantReview').hidden=true;note($('assistantMsg'),e.name==='AbortError'?'AI request timed out. Nothing saved.':e instanceof TypeError?'Could not connect to HMU AI. Your message is still here; retry when connected.':e.message,true);}}finally{clearTimeout(timer);$('assistantChat').removeAttribute('aria-busy');if(alive()){lock(false);assistantEnable();resizeAssistantComposer();if(!$('assistantPanel').hidden&&!$('assistantChat').hidden){const shell=root.querySelector('.shell');shell.scrollTop=shell.scrollHeight;}}}
  };
  $('assistantApply').onclick=async()=>{
   const p=assistantPlan;
