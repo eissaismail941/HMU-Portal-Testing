@@ -7118,6 +7118,9 @@ function ttAdminShow(context,action="manage",sessionId=null){
    const access=await token();if(!alive()||assistantApproval!==a)return;
    const response=await fetch('https://hmu-timetable-ai-test.eissaismail941.workers.dev/api/v9/academic-proposal/'+(action==='save'?(a.published?'save-published':'save'):'review'),{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify(action==='save'?{proposal_id:a.id,confirm:true}:{proposal_id:a.id,discard:action==='discard'}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(65000)});
    const data=await response.json().catch(()=>null);if(!alive()||assistantApproval!==a)return;
+   if(action==='save'&&(response.status===401||response.status===403)){
+    a.state='unknown';a.status.dataset.state='unknown';a.status.textContent='Saving permission denied or sign-in expired. No save confirmed. Check proposal status before retrying.';return;
+   }
    const result=action==='save'?data:data?.proposal;
    if(!response.ok||!result||result.proposal_id!==a.id||!['pending','saved','expired','stale','superseded','discarded','conflict'].includes(result.state))throw Error('Unable to confirm the outcome.');
    a.state=result.state;a.status.dataset.state=a.state;
