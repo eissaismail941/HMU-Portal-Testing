@@ -6753,6 +6753,31 @@ function ttAdminShow(context,action="manage",sessionId=null){
  #assistantChat .hmu-edit-time{font-size:clamp(18px,2.3vw,24px);font-weight:650;letter-spacing:-.45px;line-height:1.25}
  #assistantChat .hmu-edit-pane.proposed .hmu-edit-time{color:#1677ff}
  @media(max-width:520px){#assistantChat .hmu-edit-compare{grid-template-columns:1fr}#assistantChat .hmu-edit-pane{padding:12px}}
+
+ /* v32.5.1: regular bulk presentation only */
+ #assistantChat .hmu-bulk-item{--bulk-accent:#1677ff;min-width:0;display:grid;gap:14px;padding:16px;border:1px solid #e4eaf2;border-left:3px solid var(--bulk-accent);border-radius:15px;background:#fff;box-shadow:0 3px 14px #183e7005}
+ #assistantChat .hmu-bulk-item[data-kind="SGL"]{--bulk-accent:#7953ca}
+ #assistantChat .hmu-bulk-item[data-kind="Lab"]{--bulk-accent:#10856b}
+ #assistantChat .hmu-bulk-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+ #assistantChat .hmu-bulk-heading-main{min-width:0;display:grid;gap:3px}
+ #assistantChat .hmu-bulk-index{font-size:11px;font-weight:600;color:#64748b;letter-spacing:.15px}
+ #assistantChat .hmu-bulk-name{font-size:16px;font-weight:650;line-height:1.4;color:#172b43;overflow-wrap:anywhere}
+ #assistantChat .hmu-bulk-kind{font-size:11px;font-weight:650;color:var(--bulk-accent);border:1px solid #e5eaf1;border-radius:7px;padding:3px 8px;flex:none}
+ #assistantChat .hmu-bulk-compare{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);align-items:stretch;gap:8px;min-width:0}
+ #assistantChat .hmu-bulk-pane{display:grid;align-content:start;gap:9px;min-width:0;border:1px solid #e5eaf1;border-radius:12px;padding:12px;background:#fff}
+ #assistantChat .hmu-bulk-pane.proposed{background:#f4f8fe;border-color:#c8dfff}
+ #assistantChat .hmu-bulk-label{font-size:11px;font-weight:600;color:#64748b}
+ #assistantChat .hmu-bulk-arrow{display:grid;place-items:center;color:#1677ff;font-size:20px;font-weight:500;align-self:center}
+ #assistantChat .hmu-bulk-date{font-size:13px;font-weight:600;color:#23384f;line-height:1.4;overflow-wrap:anywhere}
+ #assistantChat .hmu-bulk-time{font-size:clamp(16px,2vw,22px);font-weight:650;line-height:1.3;letter-spacing:-.4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ #assistantChat .hmu-bulk-info{display:grid;gap:2px;min-width:0;font-size:12px;color:#425a73;line-height:1.4;overflow-wrap:anywhere}
+ #assistantChat .hmu-bulk-value.changed{color:#1464c8;font-weight:650}
+ #assistantChat .hmu-bulk-status{justify-self:start;font-size:11px;font-weight:600;line-height:1.4;padding:3px 8px;border-radius:6px;background:#eef2f7;color:#52657b}
+ #assistantChat .hmu-bulk-status[data-status="cancelled"]{background:#fff1f0;color:#b42318}
+ #assistantChat .hmu-bulk-status[data-status="scheduled"].changed{background:#e7f5ee;color:#227548}
+ #assistantChat .hmu-bulk-changes{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:#64748b}
+ #assistantChat .hmu-bulk-change{color:#1767c7;background:#eef5ff;border-radius:6px;padding:3px 8px;font-weight:600}
+ @media(max-width:520px){#assistantChat .hmu-bulk-item{padding:12px;gap:12px}#assistantChat .hmu-bulk-compare{grid-template-columns:minmax(0,1fr);gap:5px}#assistantChat .hmu-bulk-arrow{transform:rotate(90deg);height:20px}#assistantChat .hmu-bulk-pane{padding:12px;gap:7px}}
  #assistantChat .hmu-create-card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:22px;margin:12px 0 3px;box-shadow:0 6px 24px rgba(22,50,90,.045);display:grid;gap:14px;color:#172b43;white-space:normal;overflow-wrap:anywhere}
  #assistantChat .hmu-create-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#64748b;font-size:12px}
  #assistantChat .hmu-create-tag{background:#eaf3ff;color:#1677ff;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:650}
@@ -7516,9 +7541,33 @@ function ttAdminShow(context,action="manage",sessionId=null){
   const deleting=action==='delete',label={edit:'Bulk session changes',cancel:'Bulk cancellation',restore:'Bulk restoration',delete:'Permanent draft deletion'}[action];
   const card=make('section',undefined,'hmu-create-card'),top=make('div',undefined,'hmu-create-top'),head=make('div');top.append(make('span','Proposed bulk operation'),make('span','Draft preview','hmu-create-tag'));head.append(make('div',label,'hmu-create-title'),make('div','Medicine · Stage 2 · '+p.items.length+' '+kind+' drafts','hmu-create-sub'));card.append(top,head);
   const describe=v=>v.session_date+' · '+v.start_time+'–'+v.end_time+' · '+v.location+' · Groups '+v.group_numbers.map(g=>String.fromCharCode(64+g)).join(', ')+' · '+v.status;
+  if(regular){
+   const dateLabel=d=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+   const groupLabel=g=>(g.length===1?'Group ':'Groups ')+g.map(n=>String.fromCharCode(64+n)).join(', ');
+   const lengthLabel=v=>{const m=moveMinutes(v.end_time)-moveMinutes(v.start_time);return m+' min';};
+   const changed=(i,k)=>JSON.stringify(i.before[k])!==JSON.stringify(i.after[k]);
+   const timeChanged=i=>changed(i,'start_time')||changed(i,'end_time');
+   for(const [idx,i] of p.items.entries()){
+    const item=make('div',undefined,'hmu-bulk-item');item.dataset.kind=i.before.session_type;
+    const heading=make('div',undefined,'hmu-bulk-heading'),main=make('div',undefined,'hmu-bulk-heading-main');
+    main.append(make('div','Session '+(idx+1)+' of '+p.items.length,'hmu-bulk-index'),make('div',i.before.title,'hmu-bulk-name'),make('div',i.before.subject+' · '+i.before.block,'hmu-create-sub'));heading.append(main,make('span',i.before.session_type,'hmu-bulk-kind'));
+    const pane=(v,proposed)=>{
+     const c=make('div',undefined,'hmu-bulk-pane'+(proposed?' proposed':''));
+     const value=(tag,t,cls,isChanged)=>make(tag,t,cls+' hmu-bulk-value'+(proposed&&isChanged?' changed':''));
+     const row=(label,t,isChanged)=>{const r=make('div',undefined,'hmu-bulk-info');r.append(make('div',label,'hmu-bulk-label'),value('div',t,'',isChanged));return r;};
+     const state=make('span',v.status==='cancelled'?'Cancelled draft':'Scheduled draft','hmu-bulk-status'+(proposed&&changed(i,'status')?' changed':''));state.dataset.status=v.status;
+     c.append(make('div',proposed?'Proposed schedule':'Current schedule','hmu-bulk-label'),value('div',dateLabel(v.session_date),'hmu-bulk-date',changed(i,'session_date')),value('div',v.start_time+'–'+v.end_time,'hmu-bulk-time',timeChanged(i)),row('Duration',lengthLabel(v),lengthLabel(i.before)!==lengthLabel(i.after)),row('Venue',v.location,changed(i,'location')),row('Students',groupLabel(v.group_numbers),changed(i,'group_numbers')),state);return c;
+    };
+    const compare=make('div',undefined,'hmu-bulk-compare'),arrow=make('span','→','hmu-bulk-arrow');arrow.setAttribute('aria-hidden','true');compare.append(pane(i.before,false),arrow,pane(i.after,true));
+    const summary=make('div',undefined,'hmu-bulk-changes');summary.append(make('span','Changed:'));
+    const labels=[];if(changed(i,'session_date'))labels.push('Date');if(timeChanged(i))labels.push('Time');if(lengthLabel(i.before)!==lengthLabel(i.after))labels.push('Duration');if(changed(i,'location'))labels.push('Venue');if(changed(i,'group_numbers'))labels.push('Groups');if(changed(i,'status'))labels.push('Status');for(const text of labels)summary.append(make('span',text,'hmu-bulk-change'));
+    item.append(heading,compare,summary);card.append(item);
+   }
+  }else{
   for(const i of p.items){const item=make('div',undefined,'hmu-edit-pane');item.append(make('div',i.before.title,'hmu-edit-name'),make('div',i.before.subject+' · '+i.before.session_type+' · '+i.before.block,'hmu-create-sub'),make('div','Before','hmu-edit-label'),make('div',describe(i.before),'hmu-create-sub'),make('div','After','hmu-edit-label'),make('div',deleting?'Permanently removed from timetable':describe(i.after),'hmu-edit-name'));card.append(item);}
-  const status=make('div',deleting?'Permanent deletion of '+p.items.length+' '+kind+' drafts. Audit snapshots retained; cannot be undone here.':action==='cancel'?'Records retained as cancelled drafts.':'No visible Stage 2 overlaps found. Server rechecks all records.','hmu-create-status');status.dataset.state=deleting?'caution':'clear';status.setAttribute('role','status');
-  const actions=make('div',undefined,'hmu-create-actions'),save=make('button',{edit:'Confirm All Changes',cancel:'Confirm All Cancellations',restore:'Confirm All Restorations',delete:'Confirm Permanent Deletion'}[action],'hmu-create-save'),secondary=make('div',undefined,'hmu-create-secondary'),edit=make('button','Revise request'),discard=make('button','Discard');for(const b of [save,edit,discard])b.type='button';if(deleting){save.style.background='#B42318';save.style.color='#fff';}secondary.append(edit,discard);actions.append(save,secondary);card.append(status,actions,make('div','All-or-nothing '+kind+' draft transaction. Server checks permissions, freshness and applicable conflicts. Verify capacity and lecturer availability manually. Nothing published or notified.','hmu-create-note'));bubble.textContent='Review your proposed bulk operation.';bubble.append(card);
+  }
+  const status=make('div',deleting?'Permanent deletion of '+p.items.length+' '+kind+' drafts. Audit snapshots retained; cannot be undone here.':action==='cancel'?(regular?'These sessions will be retained as cancelled drafts if you confirm.':'Records retained as cancelled drafts.'):'No visible Stage 2 overlaps found. Server rechecks all records.','hmu-create-status');status.dataset.state=deleting?'caution':'clear';status.setAttribute('role','status');
+  const actions=make('div',undefined,'hmu-create-actions'),save=make('button',{edit:'Confirm All Changes',cancel:'Confirm All Cancellations',restore:'Confirm All Restorations',delete:'Confirm Permanent Deletion'}[action],'hmu-create-save'),secondary=make('div',undefined,'hmu-create-secondary'),edit=make('button','Revise request'),discard=make('button','Discard');for(const b of [save,edit,discard])b.type='button';if(deleting){save.style.background='#B42318';save.style.color='#fff';}secondary.append(edit,discard);actions.append(save,secondary);card.append(status,actions,make('div','All-or-nothing '+kind+' draft transaction. Server checks permissions, freshness and applicable conflicts. Verify capacity and lecturer availability manually. Nothing published or notified.','hmu-create-note'));bubble.textContent=regular?('I’ve prepared '+p.items.length+' sessions for your review. Nothing saved yet.'):'Review your proposed bulk operation.';bubble.append(card);
   const a={active:true,state:'pending',scope:sc,card,status,save,edit,discard,eligible:true};assistantNewDraft=a;
   edit.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;const input=$('assistantChatText');input.value='';input.placeholder='Describe the complete revised bulk request';input.focus();};
   discard.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null;assistantReplyHistory=[];assistantPreviewContext=null;assistantNewDraftRetire('Bulk preview discarded. Nothing changed.');};
