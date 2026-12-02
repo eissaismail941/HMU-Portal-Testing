@@ -6732,6 +6732,13 @@ function ttAdminShow(context,action="manage",sessionId=null){
  @media(max-width:480px){#assistantChat .tt-ai-preview-compare{grid-template-columns:1fr}}
 
 
+ #assistantChat .hmu-batch-list{display:grid;gap:10px;min-width:0}
+ #assistantChat .hmu-batch-item{display:grid;gap:7px;padding:16px;border:1px solid #e5eaf0;border-radius:14px;background:#fff;min-width:0}
+ #assistantChat .hmu-batch-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:#64748b;font-size:13px}
+ #assistantChat .hmu-batch-title{font-size:16px;font-weight:650;overflow-wrap:anywhere}
+ #assistantChat .hmu-batch-time{font-size:22px;font-weight:700;color:#1677ff;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+ #assistantChat .hmu-batch-summary{display:grid;gap:8px;border-top:1px solid #edf0f4;padding-top:14px}
+ #assistantChat .hmu-batch-summary>div{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
  #assistantChat .hmu-edit-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
  #assistantChat .hmu-edit-pane{min-width:0;display:grid;gap:7px;padding:16px;border:1px solid #e2e8f0;border-radius:14px;background:#fff}
  #assistantChat .hmu-edit-pane.proposed{border-color:#bad8ff;background:#f6faff}
@@ -7411,7 +7418,44 @@ function ttAdminShow(context,action="manage",sessionId=null){
   };assistantNewDraftSync();return true;
  }
 
+
+ function assistantBatchDraftCard(bubble,p){
+  const sc=assistantChatScope();
+  const valid=(v,n)=>typeof v==='string'&&v.length<=n&&!!v.trim()&&!/[\x00-\x1f\x7f]/.test(v);
+  const time=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  if(!assistantAcademicWeek()||!sc||sc.groups.length!==1||p?.version!==1||p.week_start!==sc.week_start||p.group!==sc.groups[0]||!Array.isArray(p.items)||p.items.length<2||p.items.length>5)return false;
+  const f=p.items;
+  if(f.some(v=>!v||!valid(v.title,250)||!/^TEST\s+\S/i.test(v.title)||!valid(v.subject,150)||!valid(v.block,100)||!valid(v.location,100)||v.session_type!=='LG'||!assistantAcademicDay(v.session_date)||v.session_date<sc.week_start||v.session_date>addDays(sc.week_start,6)||!time(v.start_time)||!time(v.end_time)||moveMinutes(v.end_time)<=moveMinutes(v.start_time))||new Set(f.map(v=>v.session_date)).size!==f.length||new Set(f.map(v=>v.subject)).size!==1||new Set(f.map(v=>v.block)).size!==1)return false;
+  assistantNewDraftRetire();
+  const card=make('section',undefined,'hmu-create-card'),top=make('div',undefined,'hmu-create-top'),head=make('div'),list=make('div',undefined,'hmu-batch-list');
+  top.append(make('span','Proposed academic schedule'),make('span','Draft preview','hmu-create-tag'));
+  head.append(make('div',f[0].subject+' lectures','hmu-create-title'),make('div','Medicine · Stage 2 · Group '+String.fromCharCode(64+p.group)+' · '+f[0].block,'hmu-create-sub'));
+  const date=v=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(v.session_date+'T12:00:00Z'));
+  let total=0;
+  for(const v of f){const item=make('div',undefined,'hmu-batch-item'),meta=make('div',undefined,'hmu-batch-meta'),foot=make('div',undefined,'hmu-batch-meta'),duration=moveMinutes(v.end_time)-moveMinutes(v.start_time);total+=duration;meta.append(make('span',date(v)),make('span','LG'));foot.append(make('span','Hall · '+v.location),make('span',duration+' min'));item.append(meta,make('div',v.title,'hmu-batch-title'),make('div',v.start_time+'–'+v.end_time,'hmu-batch-time'),foot);list.append(item);}
+  const summary=make('div',undefined,'hmu-batch-summary');for(const [label,value] of [['Total sessions',String(f.length)],['Total teaching time',Math.floor(total/60)+'h '+(total%60?total%60+'m':'')]]){const line=make('div');line.append(make('span',label,'hmu-create-sub'),make('strong',value.trim()));summary.append(line);}
+  const status=make('div','No visible Stage 2 group or exact-room overlaps found for the proposed dates.','hmu-create-status');status.dataset.state='clear';status.setAttribute('role','status');
+  const actions=make('div',undefined,'hmu-create-actions'),save=make('button','Confirm & Save All Drafts','hmu-create-save'),secondary=make('div',undefined,'hmu-create-secondary'),edit=make('button','Revise request'),discard=make('button','Discard');for(const b of [save,edit,discard])b.type='button';secondary.append(edit,discard);actions.append(save,secondary);
+  card.append(top,head,list,summary,status,actions,make('div','Opt-in TEST lecture batch. The server rechecks each item and saves all or none. Confirm room suitability, capacity and lecturer availability manually. No publishing or student notifications.','hmu-create-note'));bubble.textContent='Review your proposed schedule.';bubble.append(card);
+  const a={active:true,state:'pending',scope:sc,card,status,save,edit,discard,eligible:true,items:f.map(v=>({id:crypto.randomUUID(),title:v.title,subject:v.subject,session_type:v.session_type,session_date:v.session_date,start_time:v.start_time,end_time:v.end_time,location:v.location,block:v.block,lecturer:null}))};assistantNewDraft=a;
+  edit.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;const input=$('assistantChatText');input.placeholder='Describe the full revised batch request…';input.focus();};
+  discard.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;assistantChatHistory=[];assistantReplyHistory=[];assistantPreviewContext=null;assistantNewDraftRetire('Batch discarded. Nothing saved.');};
+  save.onclick=async()=>{
+   if(assistantNewDraft!==a||!a.active||a.state!=='pending'||!a.eligible||busyWrite||!alive()||!assistantAcademicWeek()||!assistantScopeMatches(assistantChatScope(),a.scope))return;
+   if(!confirm('Save all '+a.items.length+' exact TEST lectures as unpublished drafts? Confirm block, room suitability/capacity and lecturer availability have been checked manually. All drafts will save together or none. Nothing will be published or notified.'))return;
+   a.state='saving';lock(true);a.status.textContent='Checking permissions and saving all drafts…';a.status.dataset.state='pending';
+   try{const access=await token();if(!alive()||assistantNewDraft!==a||!assistantScopeMatches(assistantChatScope(),a.scope))throw Error('Account or timetable changed.');
+    const result=await api('/rest/v1/rpc/hmu_tt_agent_batch_test_v305',{method:'POST',token:access,body:{p_group:p.group,p_week:sc.week_start,p_items:a.items,p_confirm:true}});
+    if(!alive()||assistantNewDraft!==a)return;
+    if(result?.applied!==a.items.length||result.publication_status!=='draft'||!Array.isArray(result.created_ids)||result.created_ids.length!==a.items.length||!a.items.every((v,i)=>v.id===result.created_ids[i]))throw Error('Batch save result not verified.');
+    a.state='saved';a.status.dataset.state='saved';a.status.textContent='Saved · '+a.items.length+' unpublished drafts created.';a.save.textContent='Saved';assistantChatHistory=[];assistantReplyHistory=[];assistantPreviewContext=null;void load();
+   }catch(e){if(alive()&&assistantNewDraft===a){a.state='unknown';a.status.dataset.state='caution';a.status.textContent=(e.message||'Batch save not confirmed')+' Check the calendar before retrying. No automatic retry.';}}
+   finally{if(alive()){lock(false);assistantNewDraftSync();}}
+  };assistantNewDraftSync();return true;
+ }
+
  function assistantRenderTimetableAnswer(bubble,answer,meta){
+  if(answer.batch_draft&&assistantBatchDraftCard(bubble,answer.batch_draft))return;
   if(answer.edit_draft&&assistantTestEditCard(bubble,answer.edit_draft))return;
   if(answer.new_draft&&assistantNewDraftCard(bubble,answer.new_draft))return;
   if(answer.academic_preview&&assistantRenderAcademicPreview(bubble,answer.academic_preview,meta))return;
