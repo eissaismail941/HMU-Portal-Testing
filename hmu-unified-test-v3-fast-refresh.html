@@ -6794,6 +6794,25 @@ function ttAdminShow(context,action="manage",sessionId=null){
  #assistantChat .tt-ai-insight-free{background:#f4f8fd;border:1px solid #e5edf7;border-radius:13px;padding:12px}
  @media(max-width:550px){#assistantChat .tt-ai-insight-card{padding:12px}#assistantChat .tt-ai-insight-bar-row{grid-template-columns:66px minmax(0,1fr) 23px;gap:7px}}
 
+ /* v32.4 natural academic summaries and visual conflict explanations */
+ #assistantChat .hmu-ai-rich{display:grid;gap:14px;padding:18px}
+ #assistantChat .hmu-ai-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ #assistantChat .hmu-ai-stat{background:#f5f8fd;border:1px solid #e9eff7;border-radius:13px;padding:13px;min-width:0}
+ #assistantChat .hmu-ai-stat-value{font-size:clamp(20px,3vw,29px);font-weight:700;letter-spacing:-.6px;color:#1677ff;line-height:1.25;margin-top:4px;overflow-wrap:anywhere}
+ #assistantChat .hmu-ai-minute-chart{margin-top:0}
+ #assistantChat .hmu-ai-minute-chart .tt-ai-insight-bar-row{grid-template-columns:86px minmax(0,1fr) 62px;gap:8px}
+ #assistantChat .hmu-ai-minute-chart .tt-ai-insight-track{height:13px}
+ #assistantChat .hmu-ai-window-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:9px}
+ #assistantChat .hmu-ai-window-grid .tt-ai-insight-free{display:grid;gap:3px}
+ #assistantChat .hmu-ai-conflict-chart{display:grid;gap:6px;margin:10px 0;padding:12px;border:1px solid #e8edf5;background:#fff;border-radius:12px;min-width:0}
+ #assistantChat .hmu-ai-conflict-scale,#assistantChat .hmu-ai-conflict-label{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#50647b;flex-wrap:wrap;overflow-wrap:anywhere}
+ #assistantChat .hmu-ai-conflict-label{font-weight:600;margin-top:5px}
+ #assistantChat .hmu-ai-conflict-track{height:17px;position:relative;background:#eef3f8;border-radius:5px;overflow:hidden}
+ #assistantChat .hmu-ai-conflict-bar,#assistantChat .hmu-ai-conflict-intersection{position:absolute;top:0;bottom:0;border-radius:4px;background:#93bfff}
+ #assistantChat .hmu-ai-conflict-bar.conflict{background:#c9b7f5}
+ #assistantChat .hmu-ai-conflict-intersection{background:repeating-linear-gradient(135deg,#ef444463 0 4px,#ef44442b 4px 8px);border:1px solid #d84d4d;border-radius:2px}
+ #assistantChat .hmu-ai-overlap-text{font-size:12px;font-weight:600;color:#a83232;margin-top:4px}
+ @media(max-width:550px){#assistantChat .hmu-ai-rich{padding:12px;gap:12px}#assistantChat .hmu-ai-minute-chart .tt-ai-insight-bar-row{grid-template-columns:70px minmax(0,1fr) 50px;gap:5px}#assistantChat .hmu-ai-stat{padding:10px}}
  #assistantPanel:has(#assistantChat:not([hidden])) #assistantMsg:not(:empty){margin-top:8px;background:#f0f6fd;color:#365c86;border-radius:13px;padding:12px 15px}
  #assistantPanel:has(#assistantChat:not([hidden])) #assistantMsg[data-error=true]:not(:empty){background:#fff1f1;color:#a82f25}
  #assistantPanel:has(#assistantChat:not([hidden])) #assistantResults .hist-entry{border:1px solid #e8edf3;border-radius:22px;padding:19px;box-shadow:0 7px 24px #1d385509;background:#fff}
@@ -7561,8 +7580,8 @@ function ttAdminShow(context,action="manage",sessionId=null){
   const status=make('div',cancel?'Cancellation preview · record retained as a draft.':p.conflict?'Potential overlap detected. Nothing saved.':p.uncertain_room?'Room occupancy uncertain. Nothing saved.':!p.room_suitable?'Room is not recorded for this session type.':'No visible Stage 2 group or exact-room overlaps found.','hmu-create-status');status.dataset.state=eligible?'clear':'caution';status.setAttribute('role','status');
   const actions=make('div',undefined,'hmu-create-actions'),save=make('button',cancel?'Confirm Cancellation':'Confirm Changes','hmu-create-save'),secondary=make('div',undefined,'hmu-create-secondary'),edit=make('button','Revise request'),discard=make('button','Discard');for(const el of [save,edit,discard])el.type='button';secondary.append(edit,discard);actions.append(save,secondary);
   card.append(top,head,grid,status);
-  if(advanced&&p.conflict&&Array.isArray(p.conflict_details)){const details=make('div',undefined,'hmu-edit-pane');details.append(make('div','Conflicting sessions','hmu-edit-name'));for(const c of p.conflict_details.slice(0,8)){if(!c||typeof c.title!=='string')continue;details.append(make('div',c.title+' · '+String(c.date)+' · '+String(c.start)+'–'+String(c.end)+' · '+String(c.room)+' · '+String(c.reason),'hmu-create-sub'));}card.append(details);}
-  card.append(actions,make('div',regular?'Opt-in regular draft edit only. Server rechecks account and session allowlists, freshness and conflicts. Verify capacity and lecturer availability manually. No publishing or notifications.':'Opt-in TEST draft edit only. Server rechecks authorisation, record freshness and applicable conflicts. Verify capacity and lecturer availability manually. No publishing or student notifications.','hmu-create-note'));bubble.textContent='Review your proposed change.';bubble.append(card);
+  if(advanced&&p.conflict&&Array.isArray(p.conflict_details)){const details=make('div',undefined,'hmu-edit-pane');details.append(make('div','Conflicting sessions','hmu-edit-name'));for(const c of p.conflict_details.slice(0,8)){if(!c||typeof c.title!=='string')continue;details.append(make('div',c.title+' · '+String(c.date)+' · '+String(c.start)+'–'+String(c.end)+' · '+String(c.room)+' · '+String(c.reason),'hmu-create-sub'));assistantConflictVisual(details,f,c);}card.append(details);}
+  card.append(actions,make('div',regular?'Opt-in regular draft edit only. Server rechecks account and session allowlists, freshness and conflicts. Verify capacity and lecturer availability manually. No publishing or notifications.':'Opt-in TEST draft edit only. Server rechecks authorisation, record freshness and applicable conflicts. Verify capacity and lecturer availability manually. No publishing or student notifications.','hmu-create-note'));if(!regular)bubble.textContent=p.conflict?'There’s a scheduling conflict with this proposal.':p.uncertain_room?'I need more room information before this change can be saved.':'Here’s your proposed change. Nothing has been saved yet.';bubble.append(card);
   const a={active:true,state:'pending',scope:sc,card,status,save,edit,discard,eligible,existingEdit:advanced?{version:4,week_start:p.week_start,scope:[...p.scope],id:p.id,updated_at:p.updated_at,before:snapshot(b),after:snapshot(f)}:null};assistantNewDraft=a;
   edit.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;const input=$('assistantChatText');input.value='Change the existing '+b.title+(regular?' draft':'')+' on '+b.session_date+' for Groups '+b.group_numbers.map(g=>String.fromCharCode(64+g)).join(', ')+': ';input.focus();};
   discard.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null;assistantReplyHistory=[];assistantPreviewContext=null;assistantNewDraftRetire('Preview discarded. Nothing saved.');};
@@ -7616,6 +7635,41 @@ function ttAdminShow(context,action="manage",sessionId=null){
   };assistantNewDraftSync();return true;
  }
 
+ function assistantRenderRichAnalysis(bubble,v){
+  if(!v||!['workload_minutes','free_windows'].includes(v.mode))return false;
+  const str=s=>typeof s==='string'&&s.length<=500,day=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&assistantAcademicDay(s),time=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s),integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+  const workload=v.mode==='workload_minutes',d=v.detail;
+  if(![v.lead,v.scope,v.note].every(str)||!Array.isArray(d)||d.length>(workload?7:20)||workload&&!d.length||d.some(r=>!r||!day(r.date)||(workload?!integer(r.count,500)||!integer(r.minutes,720000):!time(r.start)||!time(r.end)||moveMinutes(r.end)<=moveMinutes(r.start))))return false;
+  const duration=n=>[Math.floor(n/60)?Math.floor(n/60)+'h':'',n%60?n%60+'m':''].filter(Boolean).join(' ')||'0 min';
+  const fmt=(s,short=false)=>new Intl.DateTimeFormat('en-GB',{weekday:short?'short':'long',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'));
+  const wrap=make('div',undefined,'tt-ai-insight'),card=make('div',undefined,'tt-ai-insight-card hmu-ai-rich');
+  if(workload){
+   const total=d.reduce((a,r)=>a+r.minutes,0),count=d.reduce((a,r)=>a+r.count,0),max=Math.max(0,...d.map(r=>r.minutes));
+   const stats=make('div',undefined,'hmu-ai-stats');
+   for(const [label,value] of [['Teaching time',duration(total)],['Scheduled sessions',String(count)]]){const item=make('div',undefined,'hmu-ai-stat');item.append(make('div',label,'tt-ai-insight-meta'),make('div',value,'hmu-ai-stat-value'));stats.append(item);}
+   card.append(stats,make('div','Teaching hours by day','tt-ai-insight-title'));
+   const chart=make('div',undefined,'tt-ai-insight-chart hmu-ai-minute-chart');
+   for(const r of d){const row=make('div',undefined,'tt-ai-insight-bar-row'),track=make('div',undefined,'tt-ai-insight-track'),fill=make('div',undefined,'tt-ai-insight-fill'+(max>0&&r.minutes===max?' highlight':''));fill.style.width=(max?r.minutes/max*100:0)+'%';track.append(fill);track.setAttribute('aria-label',fmt(r.date)+': '+duration(r.minutes)+', '+r.count+' sessions');row.append(make('span',fmt(r.date,true)),track,make('span',duration(r.minutes),'tt-ai-insight-num'));chart.append(row);}
+   card.append(chart);
+  }else{
+   card.append(make('div','Available time windows','tt-ai-insight-title'),make('div','Unscheduled time in the selected timetable','tt-ai-insight-meta'));
+   const grid=make('div',undefined,'tt-ai-insight-grid hmu-ai-window-grid');
+   for(const r of d){const item=make('div',undefined,'tt-ai-insight-free');item.append(make('div',fmt(r.date),'tt-ai-insight-meta'),make('div',r.start+'–'+r.end,'tt-ai-insight-time'),make('div',duration(moveMinutes(r.end)-moveMinutes(r.start))+' window','tt-ai-insight-meta'));grid.append(item);}
+   if(d.length)card.append(grid);else card.append(make('div','No matching windows.','tt-ai-insight-meta'));
+  }
+  wrap.append(card,make('div',v.scope,'tt-ai-insight-meta'),make('div',v.note,'tt-ai-insight-note'));bubble.textContent=v.lead;bubble.append(wrap);return true;
+ }
+ function assistantConflictVisual(target,proposed,c){
+  const time=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+  if(!c||typeof c.title!=='string'||c.date!==proposed.session_date||![proposed.start_time,proposed.end_time,c.start,c.end].every(time))return;
+  const a=moveMinutes(proposed.start_time),b=moveMinutes(proposed.end_time),x=moveMinutes(c.start),y=moveMinutes(c.end),lo=Math.min(a,x),hi=Math.max(b,y),overlap=Math.min(b,y)-Math.max(a,x);
+  if(b<=a||y<=x||overlap<=0||hi<=lo)return;
+  const card=make('div',undefined,'hmu-ai-conflict-chart');
+  const format=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  const scale=make('div',undefined,'hmu-ai-conflict-scale');scale.append(make('span',format(lo)),make('span',format(hi)));card.append(scale);
+  for(const [label,start,end,isConflict] of [[proposed.title,a,b,false],[c.title,x,y,true]]){const labelRow=make('div',undefined,'hmu-ai-conflict-label');labelRow.append(make('span',label),make('span',format(start)+'–'+format(end)));const track=make('div',undefined,'hmu-ai-conflict-track'),bar=make('div',undefined,'hmu-ai-conflict-bar'+(isConflict?' conflict':'')),intersection=make('div',undefined,'hmu-ai-conflict-intersection');bar.style.left=((start-lo)/(hi-lo)*100)+'%';bar.style.width=((end-start)/(hi-lo)*100)+'%';intersection.style.left=((Math.max(a,x)-lo)/(hi-lo)*100)+'%';intersection.style.width=(overlap/(hi-lo)*100)+'%';track.append(bar,intersection);card.append(labelRow,track);}
+  card.append(make('div',overlap+' min overlap · saving blocked','hmu-ai-overlap-text'));target.append(card);
+ }
  function assistantRenderTimetableAnswer(bubble,answer,meta){
   if(answer.bulk_draft&&assistantBulkCard(bubble,answer.bulk_draft))return;
   if(answer.batch_draft&&assistantBatchDraftCard(bubble,answer.batch_draft))return;
@@ -7624,6 +7678,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
   if(answer.new_draft&&assistantNewDraftCard(bubble,answer.new_draft))return;
   if(answer.academic_preview&&assistantRenderAcademicPreview(bubble,answer.academic_preview,meta))return;
   const v=answer.view;
+  if(assistantRenderRichAnalysis(bubble,v))return;
   const fallback=()=>{if(answer.lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}};
   const str=(s,n=500)=>typeof s==='string'&&s.length<=n;
   const date=s=>{try{return assistantAdvancedDate(s)||assistantAcademicDay(s);}catch{return false;}};
