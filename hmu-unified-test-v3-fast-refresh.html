@@ -7426,6 +7426,34 @@ function ttAdminShow(context,action="manage",sessionId=null){
  }
 
 
+
+ function assistantLifecycleCard(bubble,p){
+  const sc=assistantChatScope(),b=p?.before;
+  const str=(v,n)=>typeof v==='string'&&v.length<=n&&!!v.trim()&&!/[\x00-\x1f\x7f]/.test(v),time=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  if(!assistantAcademicWeek()||!sc||p?.version!==1||!assistantGroupEqual(p.scope,sc.groups)||p.week_start!==sc.week_start||typeof p.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id)||typeof p.updated_at!=='string'||!Number.isFinite(Date.parse(p.updated_at))||!b||!str(b.title,250)||!/^TEST\s+\S/i.test(b.title)||!str(b.subject,150)||!str(b.block,100)||!str(b.location,100)||!['LG','SGL','Lab'].includes(b.session_type)||!assistantGroupsValid(b.group_numbers)||!b.group_numbers.every(g=>sc.groups.includes(g))||!assistantAcademicDay(b.session_date)||b.session_date<sc.week_start||b.session_date>addDays(sc.week_start,6)||!time(b.start_time)||!time(b.end_time)||moveMinutes(b.end_time)<=moveMinutes(b.start_time)||!['scheduled','cancelled'].includes(b.status)||!['cancel','restore','delete'].includes(p.action)||p.action==='cancel'&&b.status!=='scheduled'||p.action==='restore'&&b.status!=='cancelled'||typeof p.conflict!=='boolean'||typeof p.uncertain_room!=='boolean')return false;
+  assistantNewDraftRetire();
+  const deleting=p.action==='delete',restoring=p.action==='restore',next=deleting?'deleted':restoring?'scheduled':'cancelled',label=deleting?'Permanent draft deletion':restoring?'Restore cancelled draft':'Cancel scheduled draft';
+  const eligible=!p.conflict&&!p.uncertain_room;
+  const card=make('section',undefined,'hmu-create-card'),top=make('div',undefined,'hmu-create-top'),head=make('div'),grid=make('div',undefined,'hmu-edit-compare');
+  top.append(make('span',label),make('span','Draft preview','hmu-create-tag'));head.append(make('div',b.title,'hmu-create-title'),make('div','Medicine · Stage 2 · '+b.subject+' · '+b.session_type+' · '+b.block,'hmu-create-sub'),make('div','Groups '+b.group_numbers.map(g=>String.fromCharCode(64+g)).join(', ')+' · '+b.session_date+' · '+b.start_time+'–'+b.end_time+' · '+b.location,'hmu-create-sub'));
+  for(const [name,value] of [['Current status',b.status==='cancelled'?'Cancelled draft':'Scheduled draft'],['Proposed status',deleting?'Removed permanently':restoring?'Scheduled draft':'Cancelled draft']]){const c=make('div',undefined,'hmu-edit-pane'+(name==='Proposed status'?' proposed':''));c.append(make('div',name,'hmu-edit-label'),make('div',value,'hmu-edit-name'));grid.append(c);}
+  const status=make('div',!eligible?'Potential overlap or unknown room occupancy. Restoration blocked.':deleting?'Permanent deletion removes this draft from the timetable. An audit snapshot is retained; this action cannot be undone here.':restoring?'No visible Stage 2 group or exact-room overlaps found. Server rechecks before restoration.':'Cancellation keeps the record and its original session details.','hmu-create-status');status.dataset.state=deleting||!eligible?'caution':'clear';status.setAttribute('role','status');
+  const actions=make('div',undefined,'hmu-create-actions'),save=make('button',deleting?'Confirm Permanent Deletion':restoring?'Confirm Restoration':'Confirm Cancellation','hmu-create-save'),secondary=make('div',undefined,'hmu-create-secondary'),edit=make('button','Revise request'),discard=make('button','Discard');for(const el of [save,edit,discard])el.type='button';if(deleting){save.style.background='#B42318';save.style.color='#fff';}secondary.append(edit,discard);actions.append(save,secondary);card.append(top,head,grid,status,actions,make('div','Opt-in TEST draft only. Server rechecks permissions, scope and record freshness. Restoration also rechecks conflicts. No publishing or student notifications.','hmu-create-note'));bubble.textContent='Review your proposed action.';bubble.append(card);
+  const a={active:true,state:'pending',scope:sc,card,status,save,edit,discard,eligible};assistantNewDraft=a;
+  edit.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;const input=$('assistantChatText');input.value='For '+b.title+' on '+b.session_date+' for Groups '+b.group_numbers.map(g=>String.fromCharCode(64+g)).join(', ')+': ';input.focus();};
+  discard.onclick=()=>{if(assistantNewDraft!==a||a.state!=='pending'||busyWrite)return;assistantChatHistory=[];assistantReplyHistory=[];assistantPreviewContext=null;assistantNewDraftRetire('Preview discarded. Nothing changed.');};
+  save.onclick=async()=>{if(assistantNewDraft!==a||!a.active||a.state!=='pending'||!a.eligible||busyWrite||!alive()||!assistantAcademicWeek()||!assistantScopeMatches(assistantChatScope(),a.scope))return;
+   if(!confirm(deleting?'Permanently delete '+b.title+'? This removes the unpublished TEST record. An audit snapshot is retained, but this cannot be undone here.':restoring?'Restore '+b.title+' to its original schedule as an unpublished draft? Confirm room and lecturer availability manually.':'Cancel '+b.title+'? The record will remain as an unpublished cancelled draft.'))return;
+   a.state='saving';lock(true);a.status.textContent='Checking permissions and applying action…';a.status.dataset.state='pending';
+   try{const access=await token();if(!alive()||assistantNewDraft!==a||!assistantScopeMatches(assistantChatScope(),a.scope))throw Error('Account or timetable changed.');
+    const fields=['title','subject','block','session_type','group_numbers','session_date','start_time','end_time','location','status'];const snapshot=Object.fromEntries(fields.map(k=>[k,b[k]]));
+    const result=await api('/rest/v1/rpc/hmu_tt_agent_lifecycle_test_v308',{method:'POST',token:access,body:{p_scope:sc.groups,p_week:sc.week_start,p_id:p.id,p_updated_at:p.updated_at,p_before:snapshot,p_action:p.action,p_confirm:true}});
+    if(!alive()||assistantNewDraft!==a)return;if(result?.applied!==1||result.session_id!==p.id||result.status!==next||result.action!==p.action)throw Error('Action outcome not verified.');
+    a.state='saved';a.status.dataset.state='saved';a.status.textContent=deleting?'TEST draft deleted. Audit snapshot retained.':restoring?'TEST draft restored to its original schedule.':'TEST draft cancelled. Record retained.';a.save.textContent='Completed';assistantChatHistory=[];assistantReplyHistory=[];assistantPreviewContext=null;void load();
+   }catch(e){if(alive()&&assistantNewDraft===a){a.state='unknown';a.status.dataset.state='caution';a.status.textContent=(e.message||'Action not confirmed')+' Check the calendar before retrying.';}}finally{if(alive()){lock(false);assistantNewDraftSync();}}
+  };assistantNewDraftSync();return true;
+ }
+
  function assistantAdvancedTestEditCard(bubble,p){
   const sc=assistantChatScope(),b=p?.before,f=p?.after;
   const str=(v,n)=>typeof v==='string'&&v.length<=n&&!!v.trim()&&!/[\x00-\x1f\x7f]/.test(v);
@@ -7499,6 +7527,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
 
  function assistantRenderTimetableAnswer(bubble,answer,meta){
   if(answer.batch_draft&&assistantBatchDraftCard(bubble,answer.batch_draft))return;
+  if(answer.lifecycle_draft&&assistantLifecycleCard(bubble,answer.lifecycle_draft))return;
   if(answer.edit_draft&&(answer.edit_draft.version===2?assistantAdvancedTestEditCard(bubble,answer.edit_draft):assistantTestEditCard(bubble,answer.edit_draft)))return;
   if(answer.new_draft&&assistantNewDraftCard(bubble,answer.new_draft))return;
   if(answer.academic_preview&&assistantRenderAcademicPreview(bubble,answer.academic_preview,meta))return;
