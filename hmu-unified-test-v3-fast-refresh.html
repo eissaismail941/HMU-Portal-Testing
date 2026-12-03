@@ -7259,7 +7259,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
  #editor .group-pills button{border-radius:11px;transition:background .15s,border-color .15s;min-width:44px;min-height:42px}#editor .group-pills button[aria-pressed=true]{background:#eaf3ff;color:#135dbb;border-color:#8ebdff;box-shadow:0 1px 3px #1677ff12}#editor .group-pills button[aria-pressed=true]:after{content:' ✓';font-weight:700;color:#1677ff}
  @media(prefers-reduced-motion:reduce){#editor .group-pills button{transition:none}}@media(max-width:520px){#editor .mc-summary,#editor .mc-review{padding:12px}#editor .mc-option{min-height:44px}}
 
- #assistantChat[data-catalogue-only="true"] .chat-mode{display:none!important}#assistantChat[data-catalogue-only="true"] #assistantHistoryToggle,#assistantChat[data-catalogue-only="true"] #assistantWorkspaceHistory,#assistantChat[data-catalogue-only="true"] #pilotReviewer{display:none!important}
+ #assistantChat[data-natural-groups="true"] .chat-mode{display:none!important}#assistantChat[data-catalogue-only="true"] .chat-mode{display:none!important}#assistantChat[data-catalogue-only="true"] #assistantHistoryToggle,#assistantChat[data-catalogue-only="true"] #assistantWorkspaceHistory,#assistantChat[data-catalogue-only="true"] #pilotReviewer{display:none!important}
 </style><div class="shell"><header class="top"><div class="brand"><span class="logo" aria-hidden="true">▦</span><div><b>HMU Academic Portal</b><div class="small">Administration · Timetable</div></div></div><button class="ghost" id="close" type="button">← Calendar</button></header><main class="wrap"><div class="intro"><div><h1>Timetable management</h1><p class="sub">Create, edit and publish academic sessions for any college or stage.</p></div><div class="row"><button id="assistantOpen" type="button">✦ Assistant</button><button id="historyOpen" type="button">History</button><button id="notificationCentreOpen" type="button">Notifications</button><button id="add" type="button">+ Add session</button><button class="primary" id="importOpen" type="button">↑ Import timetable</button></div></div>
  <section class="panel scope-panel"><div class="filters"><label class="field">College<select id="college"></select></label><label class="field">Stage<select id="stage"></select></label><label class="field">From date (optional)<input id="from" type="date"></label><label class="field">To date (optional)<input id="to" type="date"></label></div><div class="row between" style="margin-top:14px"><span class="small">All sessions, including drafts</span><button id="refresh" type="button">Refresh</button></div></section>
  <section class="panel edit tool-panel" id="editPending" hidden><div class="tool-heading"><span class="tool-icon" aria-hidden="true">▦</span><div><h2 class="tool-title">Edit session</h2><p id="editPendingMsg" class="msg" role="status" aria-live="polite">Loading session…</p></div></div></section>
@@ -7481,7 +7481,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
  const assistantConversationLimit=50, assistantHistoryPairs=12;
  // Keep the full visible thread but send only a bounded recent window. Preserve pair alignment.
  function assistantConversationBody(sc,raw,history,replies,previousMixed=null,previousExisting=null){
-  const body={...sc,instruction:raw,history:history.slice(-assistantHistoryPairs),assistant_history:replies.slice(-assistantHistoryPairs),...(assistantAcademicWeek()&&assistantPreviewContext?{academic_preview_context:assistantPreviewContext}:{})};
+  const body={...sc,...(assistantAcademicWeek()?{natural_scope:true}:{}),instruction:raw,history:history.slice(-assistantHistoryPairs),assistant_history:replies.slice(-assistantHistoryPairs),...(assistantAcademicWeek()&&assistantPreviewContext?{academic_preview_context:assistantPreviewContext}:{})};
   if(previousMixed&&assistantAcademicWeek())body.previous_mixed_preview=previousMixed;
   if(previousExisting&&assistantAcademicWeek())body.previous_existing_edit=previousExisting;
   const memory=assistantAcademicWeek()?assistantStateFor(sc):null;
@@ -7538,7 +7538,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
   }catch(e){if(active())assistantChatBubble('assistant',e.name==='AbortError'?'Catalogue request timed out. Try again.':String(e.message||'Catalogue request failed.').slice(0,500));}
   finally{clearTimeout(timer);if(active()){send.disabled=false;chat.removeAttribute('aria-busy');scopedCatController=null;scroll();}}
  }
- $('assistantOpen').onclick=()=>{if(!alive()||busyWrite)return;historyClose();closeEditor();moveClear();assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();$('assistantScope').textContent=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('assistantContextScope').textContent='Context: '+week+' — '+addDays(week,6)+' · '+($('weekGroup').value?'Group '+($('weekGroup').options[$('weekGroup').selectedIndex].text.replace(/^Group /,'')):'All groups (select one group for suggestions)');$('assistantPanel').hidden=false;for(const x of assistantGroupInputs())x.checked=Number(x.value)===Number($('weekGroup').value);const chat=assistantScopedMode()||assistantPilotWeek()||assistantAcademicWeek();$('assistantChat').hidden=!chat;$('assistantLegacy').hidden=!!chat;assistantChatReset(!!chat);root.querySelector('.shell').scrollTop=0;};
+ $('assistantOpen').onclick=()=>{if(!alive()||busyWrite)return;historyClose();closeEditor();moveClear();assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();$('assistantScope').textContent=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('assistantContextScope').textContent='Context: '+week+' — '+addDays(week,6)+' · '+($('weekGroup').value?'Group '+($('weekGroup').options[$('weekGroup').selectedIndex].text.replace(/^Group /,'')):'All groups (select one group for suggestions)');$('assistantPanel').hidden=false;for(const x of assistantGroupInputs())x.checked=Number(x.value)===Number($('weekGroup').value);if(assistantAcademicWeek())for(const x of assistantGroupInputs())x.checked=true;const chat=assistantScopedMode()||assistantPilotWeek()||assistantAcademicWeek();$('assistantChat').hidden=!chat;$('assistantLegacy').hidden=!!chat;assistantChatReset(!!chat);root.querySelector('.shell').scrollTop=0;};
  $('assistantExampleMove').onclick=()=>{$('assistantText').value='Move group C Pharm. SGL 4 on 30/11/2026 to 01/12/2026 at 13:00';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
  $('assistantExampleVenue').onclick=()=>{$('assistantText').value='Change venue for group C Pharm. SGL 4 on 30/11/2026 to H8';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
  $('assistantExampleAdvanced').onclick=()=>{$('assistantText').value='Cancel Group C TEST lecture on 7 February 2099';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
@@ -7639,6 +7639,48 @@ function ttAdminShow(context,action="manage",sessionId=null){
 
 
  // V12 conversational pilot. In-memory context is discarded on close, reset or successful apply.
+ // v32.8.3.4b1: natural scope adapter for the existing Medicine Stage 2 A–H pilot.
+function naturalGroupMention(raw){
+ const all=[1,2,3,4,5,6,7,8],t=String(raw||'').trim();
+ const token='(?:[A-Z]|\\d{1,3})', sep='(?:\\s*[,/&+]\\s*|\\s+(?:and|or)\\s+|\\s*[-–]\\s*|\\s+to\\s+)';
+ const list=token+'(?:'+sep+'(?:groups?\\s+)?'+token+'\\b)*';
+ const num=s=>/^\d+$/.test(s)?Number(s):s.toUpperCase().charCodeAt(0)-64;
+ function parse(s){
+  if(/\bor\b|\//i.test(s))return null;
+  const range=s.match(new RegExp('^('+token+')\\s*(?:[-–]|to)\\s*('+token+')$','i'));
+  if(range){const a=num(range[1]),b=num(range[2]);return a>=1&&b<=8&&a<=b?all.slice(a-1,b):null;}
+  if(/[-–]|\bto\b/i.test(s))return null;
+  const vals=s.replace(/\bgroups?\s+/gi,'').split(/\s*(?:[, &+]+|\band\b)\s*/i).filter(Boolean).map(num);
+  return vals.length&&vals.every(v=>all.includes(v))?[...new Set(vals)].sort((a,b)=>a-b):null;
+ }
+ const allMatch=t.match(/\b(?:all|every)\s+(?:student\s+)?groups?\b/i);
+ if(allMatch){const tail=t.slice(allMatch.index+allMatch[0].length),ex=tail.match(new RegExp('^\\s*(?:except(?:\\s+for)?|excluding|without)\\s+(?:groups?\\s+)?('+list+')\\b','i'));
+  if(ex){const p=parse(ex[1]);const g=p&&all.filter(v=>!p.includes(v));return g?.length?{groups:g}:{invalid:true};}
+  if(/^\s*(?:except|excluding|without)\b/i.test(tail))return {invalid:true};
+  // Multiple group instructions mixed with “all groups” are ambiguous.
+  if(new RegExp('\\bgroups?\\s+'+token+'\\b','i').test(t.replace(allMatch[0],'')))return {invalid:true};
+  return {groups:all};
+ }
+ const found=[];const re=new RegExp('\\bgroups?\\s+('+list+')\\b','gi');let m;
+ while((m=re.exec(t))){const p=parse(m[1]);if(!p)return {invalid:true};found.push(...p);}
+ if(!found.length){const bare=t.match(new RegExp('^(?:(?:and\\s+)?(?:what about|compare|show|for)\\s+)?('+list+')\\s*[?.!]*$','i'));
+  if(bare&&(/^[A-Z]$/.test(bare[1])||/\band\b|[, &+–-]|\bto\b/i.test(bare[1]))){const p=parse(bare[1]);if(!p)return {invalid:true};found.push(...p);}}
+ if(found.length){if(/\b(?:except|excluding|without)\s+(?:groups?\s+)?[A-H]\b/i.test(t))return {invalid:true};return {groups:[...new Set(found)].sort((a,b)=>a-b)};}
+ return {};
+}
+function naturalGroupScope(raw,history=[],replies=[]){
+ const all=[1,2,3,4,5,6,7,8],m=naturalGroupMention(raw);if(m.invalid)return {groups:all,invalid:true};if(m.groups)return {groups:m.groups,explicit:true};
+ const t=String(raw||'').trim().replace(/^(?:(?:hey|hi|bro|okey|okay|ok|please)[,!.]?\s+)*/i,'');
+ const isContinuation=x=>/^(?:and\b|what about\b|how about\b|same\b|actually\b|instead\b|use\b|keep\b|make it\b|move it\b|reschedule it\b|change (?:it|its|the (?:time|room|hall|venue|location|date|duration|start|end))\b|switch\b|(?:at|in|on|for)\s+|H\d+\b|\d{1,2}:\d{2}\b)/i.test(x)||/\binstead[.!?]*$/i.test(x);
+ const shortAnswer=(x,reply)=>typeof reply==='string'&&reply.includes('?')&&x.length<=80&&x.length>0&&!/^(?:hello|hey|hi|thanks|thank you|what|which|why|when|where|how|show|list|tell|create|add|schedule|move|change|reschedule|edit|cancel|publish|delete|restore)\b/i.test(x);
+ if(Array.isArray(history)&&(isContinuation(t)||shortAnswer(t,replies?.[history.length-1])))for(let i=history.length-1;i>=Math.max(0,history.length-6);i--){
+  const p=naturalGroupMention(history[i]);if(p.invalid)break;if(p.groups)return {groups:p.groups,inherited:true};
+  const x=String(history[i]).trim().replace(/^(?:(?:hey|hi|bro|okey|okay|ok|please)[,!.]?\s+)*/i,'');
+  if(!isContinuation(x)&&!shortAnswer(x,replies?.[i-1]))break;
+ }
+ return {groups:all,implicit:true};
+}
+
  const assistantGroupInputs=()=>Array.from($('assistantMultiGroups').querySelectorAll('input[type=checkbox]'));
  const assistantGroupsValid=(g,min=1)=>Array.isArray(g)&&g.length>=min&&g.length<=8&&g.every(n=>Number.isInteger(n)&&n>=1&&n<=8)&&new Set(g).size===g.length;
  const assistantGroupEqual=(a,b)=>assistantGroupsValid(a)&&assistantGroupsValid(b)&&a.length===b.length&&a.every((n,j)=>n===b[j]);
@@ -8220,7 +8262,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
  function assistantArchiveClean(v){return Array.isArray(v)?v.filter(a=>a&&typeof a.id==='string'&&typeof a.title==='string'&&typeof a.week==='string'&&Array.isArray(a.groups)&&typeof a.updated==='number'&&Array.isArray(a.turns)).slice(0,25).map(a=>({id:a.id.slice(0,80),title:a.title.slice(0,100),week:a.week,groups:a.groups.filter(n=>Number.isInteger(n)&&n>=1&&n<=8),updated:a.updated,turns:a.turns.filter(t=>t&&['user','assistant'].includes(t.role)&&typeof t.text==='string').slice(-110).map(t=>({role:t.role,text:t.text.slice(0,500)}))})):[];}
  try{const saved=localStorage.getItem(assistantArchiveKey);if(saved){assistantArchive=assistantArchiveClean(JSON.parse(saved));assistantArchivePersist=true;}}catch{}
  function assistantArchiveStore(){if(!assistantArchivePersist)return;try{localStorage.setItem(assistantArchiveKey,JSON.stringify(assistantArchive));}catch{$('assistantHistoryNote').textContent='Device storage unavailable. Chats remain in this open portal only.';}}
- function assistantArchiveScope(a,sc=assistantChatScope()){return !!sc&&a.week===sc.week_start&&assistantGroupEqual(a.groups,sc.groups);}
+ function assistantArchiveScope(a,sc=assistantChatScope()){return !!sc&&a.week===sc.week_start&&(assistantAcademicWeek()||assistantGroupEqual(a.groups,sc.groups));}
  function assistantArchiveRender(){
   const list=$('assistantWorkspaceHistoryList');if(!list||!alive())return;list.replaceChildren();$('assistantHistoryPersist').checked=assistantArchivePersist;
   const entries=assistantArchive.filter(a=>assistantArchiveScope(a));
@@ -8246,6 +8288,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
  function assistantChatRecord(raw,reply){assistantChatHistory.push(raw);assistantReplyHistory.push(reply);assistantChatBubble('user',raw);assistantChatBubble('assistant',reply);}
  function assistantChatReset(welcome=true){
   scopedCatReset();
+  if(assistantAcademicWeek())for(const x of assistantGroupInputs())x.checked=true;
   assistantArchiveId=null;assistantArchiveRender();
   assistantApprovalRetire();pilotReviewerReset();
   const readOnly=assistantAcademicWeek();
@@ -8258,10 +8301,10 @@ function ttAdminShow(context,action="manage",sessionId=null){
   const swap=(el,text)=>{if(!el)return;if(!el.dataset.original)el.dataset.original=el.textContent;el.textContent=readOnly?text:el.dataset.original;};
   swap(welcomeText,'Create sessions, make changes or ask about your timetable. I’ll prepare a preview for you to review.');
   swap(footer,'HMU AI · restricted approval pilot');swap(summary,'Restricted approval pilot · No personal data');
-  swap(details,'Medicine Stage 2, 2026–2027, selected week and groups only. The AI can read scheduled draft and published records and preview changes. Designated TEST sessions and eligible regular unpublished drafts can be saved through explicit approval with server-side permission. Published TEST edits may notify eligible affected students. Eligible published single-group academic edits may use the controlled pilot, subject to explicit enrolment, independent verification, the master switch and final database checks. Other sessions remain preview-only. Test records may still appear. Do not include personal or confidential information. Your questions and recent conversation context may be sent to OpenAI for interpretation. Actual timetable rows are processed locally by the Worker. New TEST lecture drafts can be saved only by enrolled administrators after explicit confirmation and database revalidation.');
-  const examples=[['Move [subject and session number] from [day] to [new day] at [time].','Reschedule a session','Change the date or time.'],['Create [subject and session type] on [day] from [start] to [end] in [room].','Create a session','Prepare a new academic draft.'],['Change [subject and session number] to [room].','Change a venue','Update a hall or laboratory.'],['Show the selected groups’ timetable this week.','Review timetable','See times, subjects and rooms.']];
+  swap(details,'Medicine Stage 2, 2026–2027, selected week. Name the groups in your message; new read-only questions without groups cover all registered A–H. The AI can read scheduled draft and published records and preview changes. Designated TEST sessions and eligible regular unpublished drafts can be saved through explicit approval with server-side permission. Published TEST edits may notify eligible affected students. Eligible published single-group academic edits may use the controlled pilot, subject to explicit enrolment, independent verification, the master switch and final database checks. Other sessions remain preview-only. Test records may still appear. Do not include personal or confidential information. Your questions and recent conversation context may be sent to OpenAI for interpretation. Actual timetable rows are processed locally by the Worker. New TEST lecture drafts can be saved only by enrolled administrators after explicit confirmation and database revalidation.');
+  const examples=[['Move [subject and session number] from [day] to [new day] at [time].','Reschedule a session','Change the date or time.'],['Create [subject and session type] for Group A on [day] from [start] to [end] in [room].','Create a session','Prepare a new academic draft.'],['Change [subject and session number] to [room].','Change a venue','Update a hall or laboratory.'],['Show the timetable for Group A this week.','Review timetable','See times, subjects and rooms.']];
   root.querySelectorAll('#assistantChat [data-chat-example]').forEach((b,i)=>{if(!b.dataset.originalExample){b.dataset.originalExample=b.dataset.chatExample;b.dataset.originalLabel=b.firstChild.textContent;b.dataset.originalDetail=b.querySelector('span').textContent;}const e=examples[i];b.dataset.chatExample=readOnly?e[0]:b.dataset.originalExample;b.firstChild.textContent=readOnly?e[1]:b.dataset.originalLabel;b.querySelector('span').textContent=readOnly?e[2]:b.dataset.originalDetail;});
-  const scoped=assistantScopedMode(),chat=$('assistantChat');chat.dataset.catalogueOnly=String(scoped);
+  const scoped=assistantScopedMode(),chat=$('assistantChat');chat.dataset.catalogueOnly=String(scoped);chat.dataset.naturalGroups=String(assistantAcademicWeek());
   $('assistantHistoryToggle').hidden=scoped;
   if(scoped){$('assistantWorkspaceHistory').hidden=true;$('assistantHistoryToggle').setAttribute('aria-expanded','false');$('pilotReviewer').hidden=true;
    if(welcomeText)welcomeText.textContent='Ask about this stage’s approved academic catalogue. Scheduling and publishing are not enabled yet.';
@@ -8269,7 +8312,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
    const catalogueExamples=[['Show approved test catalogue','Academic overview','View this stage’s approved configuration.'],['Show subjects','Explore subjects','See the registered academic subjects.'],['Show venues','Teaching venues','Browse registered halls and laboratories.'],['Show teaching periods','Teaching periods','Review academic blocks or semesters.']];
    root.querySelectorAll('#assistantChat [data-chat-example]').forEach((b,i)=>{const e=catalogueExamples[i];b.dataset.chatExample=e[0];b.firstChild.textContent=e[1];b.querySelector('span').textContent=e[2];});
   }
-assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null;assistantReplyHistory=[];assistantPreviewContext=null;$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome&&scoped){$('assistantChatScope').textContent='Medicine · Stage '+stage.value+' · Catalogue test access';$('assistantReview').hidden=true;}else if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?(readOnly?'Hello! Ask me about the selected academic timetable. I can analyse sessions and preview timetable changes. Designated TEST sessions retain their existing approval cards. Controlled published academic changes require independent approval and server permission.':'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.'):'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
+assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null;assistantReplyHistory=[];assistantPreviewContext=null;$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome&&scoped){$('assistantChatScope').textContent='Medicine · Stage '+stage.value+' · Catalogue test access';$('assistantReview').hidden=true;}else if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=readOnly?'Medicine · Stage 2 · '+week+' — '+addDays(week,6):(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?(readOnly?'Hello! Ask me about any group in your academic timetable, or tell me which sessions to create or change. I’ll prepare a preview for you to review.':'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.'):'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
  function assistantChatValidate(data,sc,live=false,multi=false){
   const fail=()=>{throw Error('Unexpected AI proposal. Nothing saved.');};
   if(data?.status!=='ready'||!Array.isArray(data.changes)||data.changes.length<1||data.changes.length>10||!Array.isArray(data.conflicts)||typeof data.blocked!=='boolean'||data.blocked!==(data.conflicts.length>0))fail();
@@ -8319,10 +8362,21 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
  $('assistantChatSend').onclick=async()=>{
   if(!alive()||busyWrite||importBusy||$('assistantChat').hidden)return;
   if(assistantScopedMode()){await scopedCatAsk($('assistantChatText').value);return;}
-  const sc=assistantChatScope(),input=$('assistantChatText'),raw=input.value.trim(),mode='unified';
-  if(!sc){note($('assistantMsg'),'Select at least one group and a supported academic or 2099 test week.',true);return;}
+  const input=$('assistantChatText'),raw=input.value.trim(),mode='unified';
   if(raw.length<2||raw.length>500){note($('assistantMsg'),'Enter a message of 2–500 characters.',true);return;}
   if(assistantChatHistory.length>=assistantConversationLimit){note($('assistantMsg'),'This conversation has reached 50 user messages. Review the current proposal or start a new conversation.',true);return;}
+  if(assistantAcademicWeek()){
+   const next=naturalGroupScope(raw,assistantChatHistory.slice(-assistantHistoryPairs),assistantReplyHistory.slice(-assistantHistoryPairs));
+   const prior=assistantChatScope();
+   if(next.invalid){assistantApprovalRetire();assistantClear();assistantChatRecord(raw,'Please name valid groups A–H, or say all groups except the groups to exclude. Nothing saved.');input.value='';resizeAssistantComposer();return;}
+   if(!prior||!assistantGroupEqual(prior.groups,next.groups)){
+    assistantApprovalRetire('Group context changed. Request a fresh preview.');assistantClear();assistantPreviewContext=null;assistantTaskMemory=null;assistantConversationState=null;
+   }
+   for(const x of assistantGroupInputs())x.checked=next.groups.includes(Number(x.value));
+   $('assistantChatScope').textContent='Medicine · Stage 2 · '+(next.groups.length===8?'All groups':(next.groups.length===1?'Group ':'Groups ')+next.groups.map(n=>'ABCDEFGH'[n-1]).join(', '))+' · '+week+' — '+addDays(week,6);
+  }
+  const sc=assistantChatScope();
+  if(!sc){note($('assistantMsg'),'Select a supported academic week (or groups for the legacy 2099 test).',true);return;}
   const previousMixed=assistantNewDraft?.active&&assistantNewDraft.state==='pending'&&assistantScopeMatches(sc,assistantNewDraft.scope)?assistantNewDraft.mixedPreview||null:null;
   const previousExisting=assistantNewDraft?.active&&assistantNewDraft.state==='pending'&&assistantScopeMatches(sc,assistantNewDraft.scope)?assistantNewDraft.existingEdit||null:null;
   assistantApprovalRetire();assistantClear();$('assistantReview').hidden=true;lock(true);$('assistantChat').setAttribute('aria-busy','true');note($('assistantMsg'),'HMU AI is checking your request…');
