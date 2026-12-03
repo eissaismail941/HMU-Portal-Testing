@@ -7640,6 +7640,39 @@ function ttAdminShow(context,action="manage",sessionId=null){
 
  // V12 conversational pilot. In-memory context is discarded on close, reset or successful apply.
  // v32.8.3.4b2.1: natural scope adapter for the existing Medicine Stage 2 A–H pilot.
+// Group-only revisions of one pending, unsaved regular session. Shared by client and Worker.
+function naturalPendingGroupRevision(raw,previous){
+ const all=[1,2,3,4,5,6,7,8];
+ const t=String(raw||'').trim().replace(/^(?:(?:hey|hi|bro|okey|okay|ok|please)[,!.]?\s+)*/i,'').replace(/[.!?]+$/,'').replace(/\s+(?:please|bro)$/i,'').trim();
+ const list='(?:[A-Z]|\\d{1,3})(?:\\s*(?:,|&|\\+|–|-)\\s*(?:groups?\\s+)?(?:[A-Z]|\\d{1,3})|\\s+(?:and|to)\\s+(?:groups?\\s+)?(?:[A-Z]|\\d{1,3}))*';
+ const named='groups?\\s+('+list+')';
+ let op='',mention=null,m;
+ if((m=t.match(new RegExp('^(?:include|add)\\s+'+named+'(?:\\s+(?:too|as well|also))?$','i')))){op='add';mention=naturalGroupMention('Groups '+m[1]);}
+ else if((m=t.match(new RegExp('^(?:remove|exclude|drop)\\s+'+named+'(?:\\s+from (?:it|the (?:proposal|session|lecture)))?$','i')))){op='remove';mention=naturalGroupMention('Groups '+m[1]);}
+ else if(/^(?:make it for |include |change (?:it|the groups) to |use )?(?:everyone|all (?:student )?groups|every group)$/i.test(t)){if(!previous&&!/^(?:make it|include|change)/i.test(t))return null;op='replace';mention={groups:all};}
+ else if((m=t.match(new RegExp('^(?:(?:make it for|change (?:it|the groups) to|use)\\s+)?all (?:student )?groups\\s+(?:except(?: for)?|excluding|without)\\s+(?:groups?\\s+)?('+list+')$','i')))){if(!previous&&!/^(?:make it|change)/i.test(t))return null;op='replace';mention=naturalGroupMention('all groups except '+m[1]);}
+ else if((m=t.match(new RegExp('^(?:make it for|change (?:it|the groups) to|use only)\\s+'+named+'(?:\\s+only)?$','i')))){op='replace';mention=naturalGroupMention('Groups '+m[1]);}
+ else return null;
+ if(!mention?.groups||mention.invalid)return {error:'Please name valid groups A–H. Nothing saved.'};
+ if(!previous||![3,4].includes(previous.version)||!Array.isArray(previous.items)||previous.items.length!==1)return {error:'Group-only revisions require one active unsaved regular session proposal. For a batch, restate each session and its groups. Nothing saved.'};
+ const base=previous.version===3?[previous.group]:previous.items[0]?.group_numbers;
+ const valid=g=>Array.isArray(g)&&g.length>0&&g.length<=8&&new Set(g).size===g.length&&g.every(n=>all.includes(n));
+ if(!valid(base))return {error:'The previous group list is invalid. Request a fresh proposal. Nothing saved.'};
+ const groups=op==='add'?[...new Set([...base,...mention.groups])]:op==='remove'?base.filter(g=>!mention.groups.includes(g)):mention.groups;
+ if(!groups.length)return {error:'A session needs at least one group. Nothing saved.'};
+ return {groups:[...groups].sort((a,b)=>a-b),op};
+}
+
+// Prefer the exact pending proposal scope for a group-free revision, not the last group mention.
+function naturalPendingContinuationScope(raw,previous){
+ if(!previous||![3,4].includes(previous.version))return null;
+ const t=String(raw||'').trim().replace(/^(?:(?:hey|hi|bro|okey|okay|ok|please)[,!.]?\s+)*/i,'');
+ const mention=naturalGroupMention(t);if(mention.groups||mention.invalid)return null;
+ if(!/^(?:use\s+H\s*\d+\b|(?:move|reschedule|make) it\b|change (?:its|the) (?:time|room|hall|venue|location|date|duration|start|end)\b|(?:at|in|on)\s+|(?:actually|instead)\b|H\d+\s+instead\b)/i.test(t))return null;
+ const g=previous.version===3?[previous.group]:previous.groups;
+ return Array.isArray(g)&&g.length>=1&&g.length<=8&&new Set(g).size===g.length&&g.every(n=>Number.isInteger(n)&&n>=1&&n<=8)?{groups:[...g].sort((a,b)=>a-b),inherited:true}:null;
+}
+
 function naturalGroupMention(raw){
  const all=[1,2,3,4,5,6,7,8],t=String(raw||'').trim();
  const token='(?:[A-Z]|\\d{1,3})', sep='(?:\\s*[,/&+]\\s*|\\s+(?:and|or)\\s+|\\s*[-–]\\s*|\\s+to\\s+)';
@@ -8183,6 +8216,15 @@ function naturalGroupScope(raw,history=[],replies=[]){
   card.append(make('div',overlap+' min overlap · saving blocked','hmu-ai-overlap-text'));target.append(card);
  }
 
+ function assistantCreationConflict(bubble,p){
+  const sc=assistantChatScope(),a=p?.proposed,b=p?.existing,time=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t),str=(v,n)=>typeof v==='string'&&v.length<=n;
+  if(!sc||p?.version!==1||!['group','venue','uncertain'].includes(p.type)||!a||!b||!str(a.title,250)||!str(b.title,250)||!str(a.location,100)||!str(b.location,100)||!assistantAcademicDay(a.session_date)||a.session_date<sc.week_start||a.session_date>addDays(sc.week_start,6)||b.date!==a.session_date||![a.start_time,a.end_time,b.start,b.end].every(time)||!Array.isArray(p.shared_groups)||p.shared_groups.some(g=>!sc.groups.includes(g))||new Set(p.shared_groups).size!==p.shared_groups.length||(p.type==='group')!==!!p.shared_groups.length)return false;
+  const a0=moveMinutes(a.start_time),a1=moveMinutes(a.end_time),b0=moveMinutes(b.start),b1=moveMinutes(b.end);if(a1<=a0||b1<=b0||Math.min(a1,b1)<=Math.max(a0,b0))return false;
+  const wrap=make('div',undefined,'hmu-create-card');wrap.append(make('div','Scheduling conflict','hmu-create-title'),make('div',a.session_date+' · '+(p.type==='group'?'Student groups '+p.shared_groups.map(g=>'ABCDEFGH'[g-1]).join(', '):p.type==='venue'?'Same venue':'Uncertain room occupancy'),'hmu-create-sub'));
+  assistantConflictVisual(wrap,{...a,title:a.title+' · '+a.location},{...b,title:b.title+' · '+b.location});
+  wrap.append(make('div',p.type==='group'?'Choose a different time. Changing only the room will not resolve a student-group overlap.':p.type==='venue'?'Choose another compatible venue or a different time.':'Verify the existing booking before proceeding.','hmu-create-note'));bubble.append(wrap);return true;
+ }
+
  function assistantPublishingCard(bubble,p){
   const sc=assistantChatScope(),fields=['title','subject','block','session_type','group_numbers','session_date','start_time','end_time','location','status','publication_status'];
   const text=(v,n)=>typeof v==='string'&&v.trim()&&v.length<=n&&!/[\x00-\x1f\x7f]/.test(v),time=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -8370,8 +8412,13 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
   const input=$('assistantChatText'),raw=input.value.trim(),mode='unified';
   if(raw.length<2||raw.length>500){note($('assistantMsg'),'Enter a message of 2–500 characters.',true);return;}
   if(assistantChatHistory.length>=assistantConversationLimit){note($('assistantMsg'),'This conversation has reached 50 user messages. Review the current proposal or start a new conversation.',true);return;}
+  let groupRevisionPrevious=null;
   if(assistantAcademicWeek()){
-   const next=naturalGroupScope(raw,assistantChatHistory.slice(-assistantHistoryPairs),assistantReplyHistory.slice(-assistantHistoryPairs));
+   const beforeScope=assistantChatScope(),pending=assistantNewDraft?.active&&assistantNewDraft.state==='pending'&&assistantScopeMatches(beforeScope,assistantNewDraft.scope)?assistantNewDraft.mixedPreview||null:null;
+   const revision=naturalPendingGroupRevision(raw,pending);
+   if(revision?.error){assistantApprovalRetire('Previous proposal retired. Request a fresh preview.');assistantClear();assistantChatRecord(raw,revision.error);input.value='';resizeAssistantComposer();return;}
+   if(revision)groupRevisionPrevious=pending;
+   const next=revision?{groups:revision.groups,explicit:true}:naturalPendingContinuationScope(raw,pending)||naturalGroupScope(raw,assistantChatHistory.slice(-assistantHistoryPairs),assistantReplyHistory.slice(-assistantHistoryPairs));
    const prior=assistantChatScope();
    if(next.invalid){assistantApprovalRetire();assistantClear();assistantChatRecord(raw,'Please name valid groups A–H, or say all groups except the groups to exclude. Nothing saved.');input.value='';resizeAssistantComposer();return;}
    if(!prior||!assistantGroupEqual(prior.groups,next.groups)){
@@ -8382,7 +8429,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
   }
   const sc=assistantChatScope();
   if(!sc){note($('assistantMsg'),'Select a supported academic week (or groups for the legacy 2099 test).',true);return;}
-  const previousMixed=assistantNewDraft?.active&&assistantNewDraft.state==='pending'&&assistantScopeMatches(sc,assistantNewDraft.scope)?assistantNewDraft.mixedPreview||null:null;
+  const previousMixed=groupRevisionPrevious||(assistantNewDraft?.active&&assistantNewDraft.state==='pending'&&assistantScopeMatches(sc,assistantNewDraft.scope)?assistantNewDraft.mixedPreview||null:null);
   const previousExisting=assistantNewDraft?.active&&assistantNewDraft.state==='pending'&&assistantScopeMatches(sc,assistantNewDraft.scope)?assistantNewDraft.existingEdit||null:null;
   assistantApprovalRetire();assistantClear();$('assistantReview').hidden=true;lock(true);$('assistantChat').setAttribute('aria-busy','true');note($('assistantMsg'),'HMU AI is checking your request…');
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),70000);
@@ -8396,7 +8443,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
     const answer=data.timetable_answer;
     if(answer!==undefined&&(data.status!=='chat'||!answer||!Array.isArray(answer.lines)||answer.lines.length>101||answer.lines.some(x=>typeof x!=='string'||x.length>500)))throw Error('Unexpected read-only timetable answer. Nothing saved.');
     assistantChatRecord(raw,data.message);
-    if(data.status==='clarify')assistantSessionChoices(data,raw,sc);
+    if(data.status==='clarify'){assistantSessionChoices(data,raw,sc);if(data.creation_conflict)assistantCreationConflict($('assistantChatThread').lastElementChild.querySelector('.chat-bubble'),data.creation_conflict);}
     const tm=data.task_memory;
     const oldState=assistantStateFor(sc),readOnly=assistantAcademicWeek()&&data.conversation_read_only===true&&!answer?.edit_draft&&!answer?.new_draft&&!answer?.batch_draft&&!answer?.lifecycle_draft&&!answer?.bulk_draft&&!answer?.publishing_draft&&!answer?.academic_preview;
     const lastResults=data.conversation_results;
