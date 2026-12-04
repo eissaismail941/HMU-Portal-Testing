@@ -7759,7 +7759,7 @@ function ttAdminShow(context,action="manage",sessionId=null){
   }catch(e){if(active())assistantChatBubble('assistant',e.name==='AbortError'?'Catalogue request timed out. Try again.':String(e.message||'Catalogue request failed.').slice(0,500));}
   finally{clearTimeout(timer);if(active()){send.disabled=false;chat.removeAttribute('aria-busy');scopedCatController=null;scroll();}}
  }
- $('assistantOpen').onclick=()=>{if(!alive()||busyWrite)return;historyClose();closeEditor();moveClear();assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();$('assistantScope').textContent=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('assistantContextScope').textContent='Context: '+week+' — '+addDays(week,6)+' · '+($('weekGroup').value?'Group '+($('weekGroup').options[$('weekGroup').selectedIndex].text.replace(/^Group /,'')):'All groups (select one group for suggestions)');$('assistantPanel').hidden=false;for(const x of assistantGroupInputs())x.checked=Number(x.value)===Number($('weekGroup').value);if(assistantAcademicWeek())for(const x of assistantGroupInputs())x.checked=true;const chat=assistantScopedMode()||assistantPilotWeek()||assistantAcademicWeek();$('assistantChat').hidden=!chat;$('assistantLegacy').hidden=!!chat;assistantChatReset(!!chat);root.querySelector('.shell').scrollTop=0;};
+ $('assistantOpen').onclick=()=>{if(!alive()||busyWrite)return;historyClose();closeEditor();moveClear();assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();$('assistantScope').textContent=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('assistantContextScope').textContent='Context: '+week+' — '+addDays(week,6)+' · '+($('weekGroup').value?'Group '+($('weekGroup').options[$('weekGroup').selectedIndex].text.replace(/^Group /,'')):'All groups (select one group for suggestions)');$('assistantPanel').hidden=false;for(const x of assistantGroupInputs())x.checked=Number(x.value)===Number($('weekGroup').value);if(assistantAcademicWeek())for(const x of assistantGroupInputs())x.checked=true;const chat=unified334Scope()||assistantScopedMode()||assistantPilotWeek()||assistantAcademicWeek();$('assistantChat').hidden=!chat;$('assistantLegacy').hidden=!!chat;assistantChatReset(!!chat);root.querySelector('.shell').scrollTop=0;};
  $('assistantExampleMove').onclick=()=>{$('assistantText').value='Move group C Pharm. SGL 4 on 30/11/2026 to 01/12/2026 at 13:00';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
  $('assistantExampleVenue').onclick=()=>{$('assistantText').value='Change venue for group C Pharm. SGL 4 on 30/11/2026 to H8';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
  $('assistantExampleAdvanced').onclick=()=>{$('assistantText').value='Cancel Group C TEST lecture on 7 February 2099';$('assistantText').dispatchEvent(new Event('input'));$('assistantText').focus();};
@@ -8584,9 +8584,10 @@ function naturalGroupScope(raw,history=[],replies=[]){
   if(wrap.childElementCount)bubble.append(wrap);
  }
 
- function assistantChatBubble(role,text){const t=make('div',undefined,'chat-turn'+(role==='user'?' user':''));t.append(make('div',role==='user'?'You':'HMU AI','chat-role'),make('div',text,'chat-bubble'));$('assistantChatThread').append(t);assistantArchiveRecord(role,text);return t;}
+ function assistantChatBubble(role,text){if(role==='user'&&unified334Display!==null){text=unified334Display;unified334Display=null;}unified334Record(role,text);const t=make('div',undefined,'chat-turn'+(role==='user'?' user':''));t.append(make('div',role==='user'?'You':'HMU AI','chat-role'),make('div',text,'chat-bubble'));$('assistantChatThread').append(t);assistantArchiveRecord(role,text);return t;}
  function assistantChatRecord(raw,reply){assistantChatHistory.push(raw);assistantReplyHistory.push(reply);assistantChatBubble('user',raw);assistantChatBubble('assistant',reply);}
  function assistantChatReset(welcome=true){
+  unified334Reset();
   managementPanel=null;sharedPreviewChat=null;pilotFocus=null;pilotBatchFocus=null;
   scopedCatReset();
   if(assistantAcademicWeek())for(const x of assistantGroupInputs())x.checked=true;
@@ -8613,7 +8614,9 @@ function naturalGroupScope(raw,history=[],replies=[]){
    const catalogueExamples=[['Show approved test catalogue','Academic overview','View this stage’s approved configuration.'],['Show subjects','Explore subjects','See the registered academic subjects.'],['Show venues','Teaching venues','Browse registered halls and laboratories.'],['Show teaching periods','Teaching periods','Review academic blocks or semesters.']];
    root.querySelectorAll('#assistantChat [data-chat-example]').forEach((b,i)=>{const e=Number(stage.value)===1?([['Show draft pilot status','Draft pilot access','Review or configure TEST draft access.'],['Create a Terminology LG 1 for Group A','Create a TEST draft','Prepare a session for review.'],catalogueExamples[2],catalogueExamples[3]][i]):catalogueExamples[i];b.dataset.chatExample=e[0];b.firstChild.textContent=e[1];b.querySelector('span').textContent=e[2];});
   }
-assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null;assistantReplyHistory=[];assistantPreviewContext=null;$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome&&scoped){$('assistantChatScope').textContent='Medicine · Stage '+stage.value+(Number(stage.value)===1?' · TEST draft pilot · UI C3.4.1':' · Catalogue test access');$('assistantReview').hidden=true;}else if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=readOnly?'Medicine · Stage 2 · '+week+' — '+addDays(week,6):(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?(readOnly?'Hello! Ask me about any group in your academic timetable, or tell me which sessions to create or change. I’ll prepare a preview for you to review.':'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.'):'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}}
+assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null;assistantReplyHistory=[];assistantPreviewContext=null;$('assistantChatThread').replaceChildren();$('assistantChatText').value='';$('assistantChatText').style.height='';assistantClear();$('assistantAIResult').hidden=true;$('assistantAIResult').replaceChildren();if(welcome&&scoped){$('assistantChatScope').textContent='Medicine · Stage '+stage.value+(Number(stage.value)===1?' · TEST draft pilot · UI C3.4.1':' · Catalogue test access');$('assistantReview').hidden=true;}else if(welcome){const sc=assistantChatScope();$('assistantChatScope').textContent=readOnly?'Medicine · Stage 2 · '+week+' — '+addDays(week,6):(sc?'Group'+(sc.groups.length>1?'s ':' ')+sc.groups.map(n=>'ABCDEFGH'[n-1]).join(', '):'Select groups')+' · '+week+' — '+addDays(week,6);assistantChatBubble('assistant',sc?(readOnly?'Hello! Ask me about any group in your academic timetable, or tell me which sessions to create or change. I’ll prepare a preview for you to review.':'Hello! How can I help you today? We can chat, or you can tell me what to create, move or cancel in the timetable.'):'Choose at least one group above to begin.').classList.toggle('welcome-turn',!!sc);$('assistantReview').hidden=true;}
+  if(welcome&&unified334Scope()){const label=college.options[college.selectedIndex].text+' · Stage '+stage.value;$('assistantChatScope').textContent=label+' · '+week+' — '+addDays(week,6);if(welcomeText)welcomeText.textContent='Ask about your timetable, create sessions or request changes. Review every proposal before saving.';if(footer)footer.textContent='HMU AI · conversational pilot';if(summary)summary.textContent='Academic assistant · No personal data';if(details)details.textContent='One conversational interface. Capabilities depend on the approved academic catalogue and administrator permissions. No automatic saves. Do not include personal or confidential information.';if(!scoped&&!assistantAcademicWeek()&&!assistantPilotWeek()){$('assistantHistoryToggle').hidden=true;$('assistantWorkspaceHistory').hidden=true;$('assistantChatThread').replaceChildren();}if(!$('assistantChatThread').children.length)assistantChatBubble('assistant','Hello! How can I help with your academic timetable today?');}
+}
  function assistantChatValidate(data,sc,live=false,multi=false){
   const fail=()=>{throw Error('Unexpected AI proposal. Nothing saved.');};
   if(data?.status!=='ready'||!Array.isArray(data.changes)||data.changes.length<1||data.changes.length>10||!Array.isArray(data.conflicts)||typeof data.blocked!=='boolean'||data.blocked!==(data.conflicts.length>0))fail();
@@ -8670,7 +8673,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
  function managementCandidate(u,a){return !!(u?.version===2&&u.recorded_conflicts?.state==='clear'&&u.existing_conflicts_checked===true&&Array.isArray(u.recorded_conflicts.results)&&u.recorded_conflicts.results.length===u.items?.length&&u.recorded_conflicts.results.every((r,i)=>r?.index===i+1&&r.group_conflict===false&&r.venue_label_conflict===false&&r.uncertain_record===false)&&Array.isArray(u.overlaps)&&!u.overlaps.length&&a?.items?.length===u.items?.length&&a.items.every(x=>!x.errors.length&&!x.warnings.length));}
  function managementPreviewActions(bubble,chat,u,advisory){
     chat.managementCandidate=null;
-    if(managementCandidate(u,advisory)){chat.managementCandidate=structuredClone(chat.pending);if(isSuper()){
+    if(managementCandidate(u,advisory)){chat.managementCandidate=structuredClone(chat.pending);if(isSuper()&&chat.college==='medicine'&&chat.stage===1){
      const card=bubble.querySelector('.hmu-compact-proposal'),actions=make('div',undefined,'hmu-compact-actions');
      const activeCandidate=()=>alive()&&!busyWrite&&sharedPreviewChat===chat&&chat.managementCandidate&&chat.college===college.value&&chat.stage===Number(stage.value)&&chat.week===week&&$('assistantChatThread').lastElementChild?.querySelector('.chat-bubble')===bubble;
      const action=(label,manual,primary=false)=>{const b=make('button',label,primary?'primary':undefined);b.type='button';b.onclick=()=>{if(activeCandidate())managementOpen(structuredClone(chat.managementCandidate),manual);};return b;};
@@ -8830,10 +8833,10 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    // The inline card explicitly identifies the operation and notification audience.
    // Its Confirm button is the approval; no second browser dialog can be silently blocked.
    pilotFocus=null;showStatus('Saving and running final database checks…');
-   await run(async()=>{uncertain=true;if(operations.some(o=>o.action==='create')){candidate=null;if(chat===sharedPreviewChat&&chat){chat.managementCandidate=null;chat.pending=null;}}try{
+   await run(async()=>{uncertain=true;if(operations.some(o=>o.action==='create')){candidate=null;if(chat===sharedPreviewChat&&chat){chat.managementCandidate=null;chat.pending=null;chat.awaiting334=false;}}try{
     const r=await rpc(override?'hmu_tt_publication_override_v3313':publishMode?'hmu_tt_publication_apply_v330':'hmu_tt_management_apply_v329',{p_revision:info.revision,p_generation:info.generation,p_grant_id:info.grant_id,p_week:wk,p_items:operations,p_confirm:true,...(override?{p_reason:override.reason,p_fingerprint:override.fingerprint}:{})});
     if(!current())return;if(!r||(override&&r.override_applied!==true)||(publishMode?(r.publication_pilot!==true||r.delivery_confirmed!==false||!Number.isSafeInteger(r.queued_jobs)||r.queued_jobs<0):r.draft_only!==true)||r.college!==col||r.stage!==st||r.applied!==operations.length||!Array.isArray(r.ids)||r.ids.length!==operations.length||!operations.every(x=>r.ids.includes(x.id)))throw Error('Unexpected result; refresh the timetable before retrying.');
-    if(candidate&&chat===sharedPreviewChat){chat.managementCandidate=null;chat.pending=null;}
+    if(candidate&&chat===sharedPreviewChat){chat.managementCandidate=null;chat.pending=null;chat.awaiting334=false;}
     candidate=null;
     const receipt=publishMode?`${override?'Hall override committed and audited.':r.applied+' publication operation(s) committed.'} ${r.queued_jobs} notification job(s) queued. Delivery not yet verified.`:`${r.applied} draft operation(s) committed. No publication requested.`;
     if(inline){
@@ -8867,7 +8870,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
       visual.classList.add('hmu-compact-proposal');visual.append(make('div',manuallyEdited?'Manually revised. Academic and conflict checks will run again at confirmation.':'Preview checks passed. Final database checks required.','hmu-create-note'));
       draftRows.forEach((x,i)=>{if(!x.session_type){const field=make('label','Teaching type · Session '+(i+1),'field'),select=make('select');opt(select,'','Choose LG or SGL');for(const t of ['LG','SGL'])opt(select,t,t);select.onchange=()=>{if(!['LG','SGL'].includes(select.value))return;x.session_type=select.value;if(!candidate.items[i].title)x.title='TEST '+x.subject+' '+select.value;drawCreation();};field.append(select);visual.append(field);}});
       const save=button(publishMode?'Confirm & Publish TEST':draftRows.length===1?'Confirm & Save Draft':'Confirm & Save Drafts',()=>{try{if(draftRows.some(x=>!x.session_type||!/^TEST \S/.test(x.title)||x.title.length>250))throw Error('Choose the teaching type before confirming.');const ops=draftRows.map((x,i)=>({action:'create',id:ids[i],data:managementData(x)}));apply(ops,ops.map(o=>managementDescribe(o.data)).join('\n'));}catch(e){status.textContent=e.message;}},true);save.style.width='100%';save.disabled=draftRows.some(x=>!x.session_type||publishMode&&x.group_numbers.some(g=>!pub.approved_groups[String(g)]));if(save.disabled)save.setAttribute('data-hmu-disabled','');visual.append(save);
-      const actions=make('div',undefined,'hmu-compact-actions');actions.append(button('Edit manually',drawManual),button('Discard',()=>{candidate=null;if(chat&&chat===sharedPreviewChat){chat.pending=null;chat.managementCandidate=null;}render();}));visual.append(actions,make('div',publishMode?'TEST only. Every selected group must have an approved active recipient. Notification delivery is reported separately. Verify room suitability, capacity and lecturer availability.':'TEST draft only. No publishing or notifications. Verify room suitability, capacity and lecturer availability.','hmu-create-note'));
+      const actions=make('div',undefined,'hmu-compact-actions');actions.append(button('Edit manually',drawManual),button('Discard',()=>{candidate=null;if(chat&&chat===sharedPreviewChat){chat.pending=null;chat.managementCandidate=null;chat.awaiting334=false;}render();}));visual.append(actions,make('div',publishMode?'TEST only. Every selected group must have an approved active recipient. Notification delivery is reported separately. Verify room suitability, capacity and lecturer availability.':'TEST draft only. No publishing or notifications. Verify room suitability, capacity and lecturer availability.','hmu-create-note'));
       reviewHost.replaceChildren(visual);
      }
      async function reviewManual(revised){
@@ -9030,10 +9033,10 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    const prior=sharedPreviewChat?.priorLabel||scopeEl.textContent;
    stage1Pending=null;stage1Retire();assistantApprovalRetire();assistantClear();assistantTaskMemory=null;assistantConversationState=null;assistantPreviewContext=null;assistantChatHistory=[];assistantReplyHistory=[];assistantArchiveId=null;
    sharedPreviewChat={college:collegeKey,stage:stageNumber,week:selectedWeek,priorLabel:prior,pending:null,turns:0,natural:sharedNaturalStart(wireInstruction),history:[]};
-   scopeEl.textContent=college.options[college.selectedIndex].text+' · Stage '+stageNumber+' · Preview · UI v33.1.2';
+   scopeEl.textContent=college.options[college.selectedIndex].text+' · Stage '+stageNumber+' · Schedule preview';
   }
   const chat=sharedPreviewChat;
-  managementPanel=null;chat.managementCandidate=null;
+  chat.awaiting334=true;managementPanel=null;chat.managementCandidate=null;
   if(/^(?:exit preview|discard(?: it| (?:the )?preview| (?:the )?proposal)?)[.!?]*$/i.test(instruction)){
    assistantChatBubble('user',instruction);assistantChatBubble('assistant','Preview closed. Nothing saved. You can now start a different task.');sharedPreviewChat=null;scopeEl.textContent=chat.priorLabel;input.value='';resizeAssistantComposer();return;
   }
@@ -9060,7 +9063,57 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
   }catch(e){if(active())assistantChatBubble('assistant',e.name==='AbortError'?'Preview timed out. Try again. Nothing saved.':String(e.message||'Preview request failed.').slice(0,500));}
   finally{clearTimeout(timer);if(alive()){$('assistantChat').removeAttribute('aria-busy');lock(false);note($('assistantMsg'));resizeAssistantComposer();const shell=root.querySelector('.shell');if(shell)shell.scrollTop=shell.scrollHeight;}}
  }
- $('assistantChatSend').onclick=async()=>{
+ // One shared language router; all existing save/review functions remain unchanged.
+ let unified334History=[],unified334Generation=0,unified334Controller=null,unified334Display=null,unified334HistoryKey=null,unified334Legacy=false;
+ function unified334Scope(){return ['medicine','dentistry','pharmacy','nursing','health-sciences'].includes(college.value)&&Number.isInteger(Number(stage.value))&&Number(stage.value)>=1&&Number(stage.value)<=6&&/^\d{4}-\d{2}-\d{2}$/.test(week)&&new Date(week+'T12:00:00Z').getUTCDay()===6;}
+ function unified334Clean(s){return String(s||'').replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,500);}
+ function unified334HistoryScope(){const key=college.value+"/"+stage.value+"/"+week+"/"+(auth?.user?.id||"");if(key!==unified334HistoryKey){unified334History=[];unified334HistoryKey=key;}}
+ function unified334Record(role,text){if(!unified334Scope())return;unified334HistoryScope();const v=unified334Clean(text);if(v)unified334History=[...unified334History,{role,text:v}].slice(-8);}
+ function unified334Mode(){const c=sharedPreviewChat;return c&&c.college===college.value&&c.stage===Number(stage.value)&&c.week===week&&(c.pending||c.managementCandidate||c.natural&&c.turns>0&&c.awaiting334!==false)?'creation':pilotBatchCurrent()?'batch':pilotFocusCurrent()?'single':'idle';}
+ function unified334RetireCreation(){const c=sharedPreviewChat;if(c){sharedPreviewChat=null;if(c.priorLabel)$('assistantChatScope').textContent=c.priorLabel;}managementPanel=null;stage1Retire();}
+ function unified334Reset(){unified334Generation++;unified334Controller?.abort();unified334Controller=null;unified334History=[];unified334Display=null;unified334HistoryKey=null;}
+ function unified334Valid(v,col,st,wk){return v&&v.version===1&&v.college===col&&v.stage===st&&v.week===wk&&['chat','clarify','create','revise_creation','single','batch','remove','drafts','publications','publish_preview','save_preview','discard_preview','catalogue','timetable','legacy'].includes(v.route)&&typeof v.message==='string'&&v.message.length<=450&&typeof v.instruction==='string'&&v.instruction.length<=480&&Array.isArray(v.lines)&&v.lines.length<=100&&v.lines.every(x=>typeof x==='string'&&x.length<=450);}
+ async function unified334Send(){
+  if(!alive()||busyWrite||importBusy||$('assistantChat').hidden||unified334Controller)return;
+  const input=$('assistantChatText'),raw=unified334Clean(input.value),col=college.value,st=Number(stage.value),wk=week,owner=auth?.user?.id;
+  if(!raw||input.value.trim().length>500){note($('assistantMsg'),'Enter a message of 1–500 characters.',true);return;}
+  if(!unified334Scope())return legacy334Send();
+  // Explicit technical commands remain supported for diagnostics/backwards compatibility.
+  if(/^\s*(?:(?:show\s+)?(?:stage 1\s+)?draft pilot status|(?:show\s+)?(?:universal\s+)?scope context|manage test (?:drafts|publications)|(?:preview|plan) test schedule\s*:|batch\s*:|check test plan\s*:)/i.test(raw)&&col==='medicine')return legacy334Send();
+  unified334HistoryScope();const mode=unified334Mode(),gen=++unified334Generation,controller=new AbortController();unified334Controller=controller;
+  const active=()=>alive()&&gen===unified334Generation&&college.value===col&&Number(stage.value)===st&&week===wk&&auth?.user?.id===owner&&!$('assistantPanel').hidden&&!$('assistantChat').hidden;
+  let v=null,failure='';lock(true);note($('assistantMsg'),'HMU AI is understanding your request…');$('assistantChat').setAttribute('aria-busy','true');const timer=setTimeout(()=>controller.abort(),45000);
+  try{const access=await token();if(!active())return;const r=await fetch('https://hmu-timetable-ai-test.eissaismail941.workers.dev/api/v16/conversation-intent',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({college:col,stage:st,week_start:wk,instruction:raw,mode,history:unified334History}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});const data=await r.json().catch(()=>null);if(!active())return;if(!r.ok)throw Error(typeof data?.error==='string'?data.error:'Language interpretation unavailable.');if(!unified334Valid(data,col,st,wk))throw Error('Unexpected language response. Check the Worker version.');v=data;}
+  catch(e){failure=e.name==='AbortError'?'Interpretation timed out. Try again.':String(e.message||'Interpretation unavailable').slice(0,350);}
+  finally{clearTimeout(timer);if(unified334Controller===controller)unified334Controller=null;if(alive()){$('assistantChat').removeAttribute('aria-busy');lock(false);note($('assistantMsg'));}}
+  if(!active())return;
+  const say=(message,lines=[])=>{assistantChatBubble('user',raw);input.value='';resizeAssistantComposer();const b=assistantChatBubble('assistant',message).querySelector('.chat-bubble');if(lines.length){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of lines)list.append(make('div',line,'tt-ai-answer-line'));b.append(list);}const shell=root.querySelector('.shell');if(shell)shell.scrollTop=shell.scrollHeight;};
+  if(!v){say(failure+' Nothing saved.');return;}
+  if(['chat','clarify','catalogue','timetable'].includes(v.route)){say(v.message,v.lines);return;}
+  if(v.route==='legacy'&&!(col==='medicine'&&st===2)){say('That operation is not enabled in this scope. Nothing saved.');return;}
+  if(['single','batch','remove','drafts','publications','publish_preview','save_preview'].includes(v.route)&&!(col==='medicine'&&st===1&&isSuper())){say('This operation requires the authorised Stage 1 super-admin pilot. Nothing saved.');return;}
+  if(['single','batch','remove','drafts','publications'].includes(v.route)&&mode==='creation'){say('You have an unsaved creation in progress. Save or discard that proposal before managing existing sessions. Nothing saved.');return;}
+  if(['revise_creation','publish_preview','save_preview','discard_preview'].includes(v.route)&&mode!=='creation'){say('No active creation proposal. Nothing saved.');return;}
+  // Display original typing, while the established handlers receive the normalized instruction.
+  unified334Display=raw;
+  try{
+   switch(v.route){
+    case 'create':
+     unified334RetireCreation();pilotFocus=null;pilotBatchFocus=null;await sharedPreviewAsk(v.instruction,true);break;
+    case 'revise_creation':await sharedPreviewAsk(v.instruction);break;
+    case 'discard_preview':await sharedPreviewAsk('Exit preview');break;
+    case 'publish_preview':case 'save_preview':input.value=v.route==='publish_preview'?'Save as published':'Save draft';await legacy334Send();break;
+    case 'single':unified334RetireCreation();pilotBatchFocus=null;await pilotNaturalAsk(v.instruction);break;
+    case 'batch':unified334RetireCreation();pilotFocus=null;if(!/^(?:and|also|actually|instead|then|make (?:them|those)|(?:move|change|reschedule|put|shift) (?:them|those|both))\b/i.test(v.instruction))pilotBatchFocus=null;await pilotBatchAsk(v.instruction);break;
+    case 'remove':{const request=pilotDeletionRequest(v.instruction);if(!request){unified334Display=null;say('Please name the exact session to remove. Nothing saved.');break;}unified334RetireCreation();pilotBatchFocus=null;await pilotDeleteAsk(v.instruction,request);break;}
+    case 'drafts':case 'publications':unified334RetireCreation();pilotFocus=null;pilotBatchFocus=null;input.value=v.route==='drafts'?'Manage test drafts':'Manage test publications';await legacy334Send();break;
+    case 'legacy':unified334RetireCreation();input.value=v.instruction;unified334Legacy=true;try{await legacy334Send();}finally{unified334Legacy=false;}break;
+    default:unified334Display=null;say('Please restate your request. Nothing saved.');
+   }
+  }finally{unified334Display=null;}
+ }
+
+ async function legacy334Send(){
   if(!alive()||busyWrite||importBusy||$('assistantChat').hidden)return;
   const managementRaw=$('assistantChatText').value.trim();
   if(!sharedPreviewChat&&isSuper()&&college.value==='medicine'&&Number(stage.value)===1&&managementRaw.length<=500&&pilotBatchIntent(managementRaw)){await pilotBatchAsk(managementRaw);return;}
@@ -9070,7 +9123,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
   const contextualStage=!sharedPreviewChat&&isSuper()&&college.value==='medicine'&&Number(stage.value)===1;
   if(contextualStage&&managementRaw.length>=2&&managementRaw.length<=500&&pilotNaturalIntent(managementRaw)&&(pilotFollowup(managementRaw)||!pilotSessionCommand(managementRaw))){await pilotNaturalAsk(managementRaw);return;}
   pilotFocus=null;
-  const pilotTask=!sharedPreviewChat&&isSuper()?pilotSessionCommand(managementRaw):null;
+  const pilotTask=!unified334Legacy&&!sharedPreviewChat&&isSuper()?pilotSessionCommand(managementRaw):null;
   if(pilotTask&&(assistantScopedMode()||/^TEST\s/i.test(pilotTask.title))){assistantChatBubble('user',managementRaw);$('assistantChatText').value='';resizeAssistantComposer();await managementOpen(null,false,true,pilotTask);return;}
   if(/^manage test publications[.!?]*$/i.test(managementRaw)&&isSuper()){assistantChatBubble('user',managementRaw);$('assistantChatText').value='';resizeAssistantComposer();await managementOpen(null,false,true);return;}
   if(sharedPreviewChat&&/^(?:now\s+)?(?:publish(?: it| this| the proposal)?|save as published)[.!?]*$/i.test(managementRaw)&&isSuper()){const chat=sharedPreviewChat;assistantChatBubble('user',managementRaw);$('assistantChatText').value='';resizeAssistantComposer();if(chat.managementCandidate&&chat.college===college.value&&chat.stage===Number(stage.value)&&chat.week===week)await managementOpen(structuredClone(chat.managementCandidate),false,true);else assistantChatBubble('assistant','No current conflict-cleared preview to publish. Nothing saved.');return;}
@@ -9143,6 +9196,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    note($('assistantMsg'),blocked?'Conflicts detected. No changes can be applied.':(published?'Review the published changes carefully. Eligible pilot students may be notified. Nothing saved.':'Review the proposed draft changes below. Nothing saved.'),blocked);
   }catch(e){if(alive()){assistantPlan=null;$('assistantReview').hidden=true;note($('assistantMsg'),e.name==='AbortError'?'AI request timed out. Nothing saved.':e instanceof TypeError?'Could not connect to HMU AI. Your message is still here; retry when connected.':e.message,true);}}finally{clearTimeout(timer);$('assistantChat').removeAttribute('aria-busy');if(alive()){lock(false);assistantEnable();resizeAssistantComposer();if(!$('assistantPanel').hidden&&!$('assistantChat').hidden){const shell=root.querySelector('.shell');shell.scrollTop=shell.scrollHeight;}}}
  };
+ $('assistantChatSend').onclick=unified334Send;
  $('assistantApply').onclick=async()=>{
   const p=assistantPlan;
   if(!assistantFictionalSavePlan(p)||p.blocked||!$('assistantConfirm').checked||busyWrite||!alive()||p.college!==college.value||p.stage!==Number(stage.value)||(p.conversation&&(!assistantScopeMatches(assistantChatScope(),{week_start:p.week,group:p.group,groups:p.groups})||p.mode!=='unified')))return;
