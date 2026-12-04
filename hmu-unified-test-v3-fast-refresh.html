@@ -8563,6 +8563,16 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
  function managementSaveRequest(s){return /^(?:now\s+)?(?:save(?:\s+(?:it|this|the (?:preview|proposal|schedule)|(?:as )?drafts?))?|confirm and save draft)[.!?]*$/i.test(s.trim());}
  function managementDescribe(row){return `${row.title||row.subject} · ${row.session_type||'type not selected'} · ${row.block} · ${row.session_date} · ${row.start_time}–${row.end_time} · ${row.location} · Groups ${row.group_numbers.map(n=>n<=26?String.fromCharCode(64+n):String(n)).join(', ')}`;}
  function managementCandidate(u,a){return !!(u?.version===2&&u.recorded_conflicts?.state==='clear'&&u.existing_conflicts_checked===true&&Array.isArray(u.recorded_conflicts.results)&&u.recorded_conflicts.results.length===u.items?.length&&u.recorded_conflicts.results.every((r,i)=>r?.index===i+1&&r.group_conflict===false&&r.venue_label_conflict===false&&r.uncertain_record===false)&&Array.isArray(u.overlaps)&&!u.overlaps.length&&a?.items?.length===u.items?.length&&a.items.every(x=>!x.errors.length&&!x.warnings.length));}
+ function managementPreviewActions(bubble,chat,u,advisory){
+    chat.managementCandidate=null;
+    if(managementCandidate(u,advisory)){chat.managementCandidate=structuredClone(chat.pending);if(isSuper()){
+     const card=bubble.querySelector('.hmu-compact-proposal'),actions=make('div',undefined,'hmu-compact-actions');
+     const activeCandidate=()=>alive()&&!busyWrite&&sharedPreviewChat===chat&&chat.managementCandidate&&chat.college===college.value&&chat.stage===Number(stage.value)&&chat.week===week&&$('assistantChatThread').lastElementChild?.querySelector('.chat-bubble')===bubble;
+     const action=(label,manual,primary=false)=>{const b=make('button',label,primary?'primary':undefined);b.type='button';b.onclick=()=>{if(activeCandidate())managementOpen(structuredClone(chat.managementCandidate),manual);};return b;};
+     const publish=make('button','Save as published');publish.type='button';publish.disabled=true;publish.setAttribute('data-hmu-disabled','');publish.title='Publishing is not enabled for the shared draft pilot';
+     actions.append(action(u.items.length===1?'Save draft':'Save drafts',false,true),publish,action('Edit manually',true));card.append(actions,make('div','Publishing unavailable in this TEST pilot.','hmu-create-note'));
+    }}
+ }
  async function managementOpen(candidate=null,manual=false){
   if(!alive()||busyWrite||!isSuper()||$('assistantChat').hidden)return;
   const col=college.value,st=Number(stage.value),wk=week,chat=sharedPreviewChat;
@@ -8620,11 +8630,39 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
       const actions=make('div',undefined,'hmu-compact-actions');actions.append(button('Edit manually',drawManual),button('Discard',()=>{candidate=null;if(chat&&chat===sharedPreviewChat){chat.pending=null;chat.managementCandidate=null;}render();}));visual.append(actions,make('div','TEST draft only. No publishing or notifications. Verify room suitability, capacity and lecturer availability.','hmu-create-note'));
       reviewHost.replaceChildren(visual);
      }
+     async function reviewManual(revised){
+      if(!current()||!chat||chat!==sharedPreviewChat||!candidate)return;
+      const request={college:col,stage:st,week:wk,revision:info.revision,catalogue_generation:info.generation,items:revised.map(managementData)};
+      chat.managementCandidate=null;
+      status.textContent='Rechecking academic rules and recorded conflicts…';status.dataset.error='false';
+      await run(async()=>{
+       const access=await token();if(!current()||chat!==sharedPreviewChat)return;
+       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+       let data;
+       try{
+        const response=await fetch('https://hmu-timetable-ai-test.eissaismail941.workers.dev/api/v13/schedule-preview',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({college:col,stage:st,week_start:wk,instruction:'Review manual changes',pending_preview:request}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
+        data=await response.json().catch(()=>null);
+        if(!response.ok)throw Error(typeof data?.error==='string'?data.error:'Manual review failed.');
+       }finally{clearTimeout(timer);}
+       if(!current()||chat!==sharedPreviewChat)return;
+       const answer=data?.timetable_answer,u=answer?.universal_preview;
+       if(data?.status==='clarify'&&typeof data.message==='string')throw Error(data.message.slice(0,500));
+       if(data?.status!=='chat'||data.intent!=='chat'||data.conversation_read_only!==true||!Array.isArray(data.changes)||data.changes.length||data.stage1_draft||data.academic_proposal||answer?.new_draft||answer?.edit_draft||answer?.batch_draft||answer?.publishing_draft||u?.version!==2||u.revision!==request.revision||u.catalogue_generation!==request.catalogue_generation||!Array.isArray(u.items)||u.items.length!==revised.length||!u.items.every((x,i)=>managementFields.every(k=>JSON.stringify(x[k])===JSON.stringify(revised[i][k]))))throw Error('Manual review did not return the exact revised proposal. Check that the updated Worker is deployed. Nothing saved.');
+       const scratch=make('div');if(!assistantUniversalPreviewCard(scratch,answer))throw Error('Unexpected validation response. Nothing saved.');
+       const bubble=assistantChatBubble('assistant',typeof data.message==='string'?data.message.slice(0,500):'Review the manually revised proposal.').querySelector('.chat-bubble');bubble.append(...scratch.childNodes);
+       chat.pending=structuredClone(request);chat.natural=true;
+       chat.history=[...chat.history,{role:'user',text:'Manually revised the proposal. Use the current structured proposal for follow-up changes.'},{role:'assistant',text:'Manual proposal rechecked. Nothing saved.'}].slice(-12);
+       candidate=null;managementPanel=null;panel.replaceChildren(make('div','Manual changes reviewed in the new proposal below. Nothing saved.','hmu-create-note'));
+       managementPreviewActions(bubble,chat,u,answer.catalogue_advisory);
+       bubble.append(make('div','Revise in chat · Exit preview to return to normal tasks.','hmu-create-note'));
+       const shell=root.querySelector('.shell');if(shell)shell.scrollTop=shell.scrollHeight;
+      });
+     }
      function drawManual(){
       if(!current())return;
       const editor=make('section',undefined,'hmu-compact-proposal hmu-create-card');editor.append(make('div','Edit proposed '+(draftRows.length===1?'session':'sessions'),'hmu-create-title'));
       const forms=draftRows.map((x,i)=>{const f=editForm(x,true);editor.append(make('div','Session '+(i+1),'hmu-batch-title'),f.fields);return f;});
-      const actions=make('div',undefined,'hmu-compact-actions');actions.append(button('Review changes',()=>{try{const revised=forms.map(f=>f.read());draftRows.splice(0,draftRows.length,...revised);manuallyEdited=true;status.textContent='';drawCreation();}catch(e){status.textContent=e.message;status.dataset.error='true';}},true),button('Back to proposal',drawCreation));editor.append(actions,make('div','Nothing saved. Review changes before confirming.','hmu-create-note'));reviewHost.replaceChildren(editor);
+      const actions=make('div',undefined,'hmu-compact-actions');actions.append(button('Review changes',()=>{try{const revised=forms.map(f=>f.read());if(revised.some(x=>!managementMetadataValid(x)))throw Error('Use a TEST title of at most 240 characters.');void reviewManual(revised);}catch(e){status.textContent=e.message;status.dataset.error='true';}},true),button('Back to proposal',drawCreation));editor.append(actions,make('div','Nothing saved. Review changes before confirming.','hmu-create-note'));reviewHost.replaceChildren(editor);
      }
      if(manual){manual=false;drawManual();}else drawCreation();return;
     }
@@ -8654,7 +8692,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    const prior=sharedPreviewChat?.priorLabel||scopeEl.textContent;
    stage1Pending=null;stage1Retire();assistantApprovalRetire();assistantClear();assistantTaskMemory=null;assistantConversationState=null;assistantPreviewContext=null;assistantChatHistory=[];assistantReplyHistory=[];assistantArchiveId=null;
    sharedPreviewChat={college:collegeKey,stage:stageNumber,week:selectedWeek,priorLabel:prior,pending:null,turns:0,natural:sharedNaturalStart(wireInstruction),history:[]};
-   scopeEl.textContent=college.options[college.selectedIndex].text+' · Stage '+stageNumber+' · Preview · UI P2.3';
+   scopeEl.textContent=college.options[college.selectedIndex].text+' · Stage '+stageNumber+' · Preview · UI v32.9.3';
   }
   const chat=sharedPreviewChat;
   managementPanel=null;chat.managementCandidate=null;
@@ -8677,13 +8715,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    if(u){
     if(u.version!==2||!Number.isSafeInteger(u.catalogue_generation)||u.catalogue_generation<0||!assistantUniversalPreviewCard(bubble,answer))throw Error('Unexpected preview details. Check that both updated files are deployed.');
     chat.pending={college:u.college,stage:u.stage,week:u.week,revision:u.revision,catalogue_generation:u.catalogue_generation,items:u.items.map(({subject,block,location,session_date,start_time,end_time,group_numbers,title,session_type})=>({subject,block,location,session_date,start_time,end_time,group_numbers:[...group_numbers],...(chat.natural?{title:title??null,session_type:session_type??null}:{})}))};
-    if(managementCandidate(u,answer.catalogue_advisory)){chat.managementCandidate=structuredClone(chat.pending);if(isSuper()){
-     const card=bubble.querySelector('.hmu-compact-proposal'),actions=make('div',undefined,'hmu-compact-actions');
-     const activeCandidate=()=>alive()&&!busyWrite&&sharedPreviewChat===chat&&chat.managementCandidate&&chat.college===college.value&&chat.stage===Number(stage.value)&&chat.week===week&&$('assistantChatThread').lastElementChild?.querySelector('.chat-bubble')===bubble;
-     const action=(label,manual,primary=false)=>{const b=make('button',label,primary?'primary':undefined);b.type='button';b.onclick=()=>{if(activeCandidate())managementOpen(structuredClone(chat.managementCandidate),manual);};return b;};
-     const publish=make('button','Save as published');publish.type='button';publish.disabled=true;publish.setAttribute('data-hmu-disabled','');publish.title='Publishing is not enabled for the shared draft pilot';
-     actions.append(action(u.items.length===1?'Save draft':'Save drafts',false,true),publish,action('Edit manually',true));card.append(actions,make('div','Publishing unavailable in this TEST pilot.','hmu-create-note'));
-    }}
+    managementPreviewActions(bubble,chat,u,answer.catalogue_advisory);
     const hint=make('div','Revise in chat · Exit preview to return to normal tasks.','hmu-create-note');bubble.append(hint);
    }else if(answer?.lines&&Array.isArray(answer.lines)&&answer.lines.length<=101&&answer.lines.every(x=>typeof x==='string'&&x.length<=500)){const list=make('div',undefined,'tt-ai-answer-lines');for(const line of answer.lines)list.append(make('div',line,'tt-ai-answer-line'));bubble.append(list);}
    if(chat.natural){const clean=s=>String(s).replace(/[\x00-\x1f\x7f]/g,' ').slice(0,500);chat.history=[...chat.history,{role:'user',text:clean(instruction)},{role:'assistant',text:clean(data.message)}].slice(-12);}
