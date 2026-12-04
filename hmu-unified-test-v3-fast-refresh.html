@@ -7174,6 +7174,31 @@ function ttAdminShow(context,action="manage",sessionId=null){
  #assistantChat .hmu-pilot-preflight{font-size:13px;padding:9px 11px;border-radius:9px;background:#f4f7fb;color:#475569;line-height:1.45}
  #assistantChat .hmu-pilot-preflight[data-state=ok]{background:#edf8f2;color:#24704a}
  #assistantChat .hmu-pilot-preflight[data-state=blocked]{background:#fff6e8;color:#865a14}
+ #assistantChat .hmu-pilot-review[data-conflict=true] .hmu-pilot-compare>div:last-child{background:#fff3df;color:#92570c}
+ #assistantChat .hmu-pilot-review[data-conflict=true] .hmu-pilot-after{color:#92570c}
+ #assistantChat .hmu-pilot-review .hmu-pilot-options{display:grid;gap:12px;min-width:0}
+ #assistantChat .hmu-override-warning-head{display:flex;gap:10px;align-items:flex-start}
+ #assistantChat .hmu-override-mark{width:23px;height:23px;display:grid;place-items:center;flex:none;border-radius:50%;background:#f9e0ae;color:#89530b;font-weight:750;font-size:15px}
+ #assistantChat .hmu-override-warning-head strong{font-size:14px;line-height:1.3}
+ #assistantChat .hmu-override-description{font-size:12px;line-height:1.4;overflow-wrap:anywhere;margin-top:3px}
+ #assistantChat .hmu-override-conflicts{display:grid;gap:5px;margin-top:9px}
+ #assistantChat .hmu-override-conflict{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:rgba(255,255,255,.72);border-radius:8px;color:#604418;min-width:0}
+ #assistantChat .hmu-override-conflict>div{min-width:0;overflow-wrap:anywhere}
+ #assistantChat .hmu-override-tag{font-size:10px;font-weight:650;border:1px solid #e6ceab;padding:2px 7px;border-radius:20px;white-space:nowrap}
+ #assistantChat .hmu-override-option-group{display:grid;gap:5px;min-width:0}
+ #assistantChat .hmu-override-option-group>strong{font-size:13px;color:#26364b}
+ #assistantChat .hmu-override-chips{display:flex;flex-wrap:wrap;gap:6px}
+ #assistantChat .hmu-pilot-review .hmu-override-chips button{flex:0 1 auto;border-radius:20px;min-height:34px;padding:6px 14px;background:#fff;border:1px solid #dce7f5;color:#1677ff;font-weight:650}
+ #assistantChat .hmu-override-box{border:1px solid #eadbc1;border-radius:11px;padding:10px 12px;background:#fffcf7;min-width:0}
+ #assistantChat .hmu-override-box>summary{cursor:pointer;color:#865a14;font-size:13px;font-weight:650;line-height:1.5}
+ #assistantChat .hmu-override-box[open]>summary{margin-bottom:8px}
+ #assistantChat .hmu-override-label{display:grid;gap:5px;margin-top:9px;font-size:12px;font-weight:600;color:#604418}
+ #assistantChat .hmu-override-label textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:58px;border:1px solid #e6d8c2;border-radius:8px;padding:8px;font:inherit;background:#fff;color:#26364b}
+ #assistantChat .hmu-override-consent{display:flex;align-items:flex-start;gap:8px;margin:10px 0;font-size:12px;line-height:1.45;color:#604418}
+ #assistantChat .hmu-override-consent input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:#a46311}
+ #assistantChat .hmu-pilot-review .hmu-override-action{width:100%;background:#fff3df;border:1px solid #d9a85f;color:#86530e;font-weight:650;min-height:39px;border-radius:9px}
+ #assistantChat .hmu-pilot-review .hmu-override-action:disabled{opacity:.55;cursor:not-allowed}
+
 
  @media(max-width:520px){#assistantChat .hmu-compact-proposal{padding:12px;gap:9px}#assistantChat .hmu-compact-proposal .hmu-batch-item{padding:10px 11px}#assistantChat .hmu-compact-actions button{font-size:12px;padding:9px 6px}}
  #assistantChat .hmu-create-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#64748b;font-size:12px}
@@ -8658,7 +8683,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    }
    return {fields,read:()=>{const v=Object.fromEntries(managementFields.map(k=>[k,controls[k].value.trim()]));if(Object.values(v).some(x=>!x))throw Error('Complete all session details, including TEST title and teaching type.');if(!/^TEST \S/.test(v.title))throw Error('Use a title beginning with TEST.');v.group_numbers=v.group_numbers.split(/\s*(?:,|\band\b|&)\s*/i).map(x=>/^[A-Z]$/i.test(x)?x.toUpperCase().charCodeAt(0)-64:/^[1-9]\d{0,2}$/.test(x)?Number(x):NaN);if(v.group_numbers.some(x=>!info.catalogue.groups.includes(x))||new Set(v.group_numbers).size!==v.group_numbers.length)throw Error('Enter distinct registered groups.');if(v.start_time>=v.end_time||v.session_date<wk||v.session_date>addDays(wk,6))throw Error('Check the session date and times.');return v;}};
   }
-  async function apply(operations,summary,inlineReview=null){
+  async function apply(operations,summary,inlineReview=null,override=null){
    const inline=inlineReview!==null;
    const showStatus=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);if(inline&&inlineReview.isConnected){inlineReview.append(status);status.scrollIntoView({block:'nearest'});}};
    if(!current())return;
@@ -8670,11 +8695,11 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    // Its Confirm button is the approval; no second browser dialog can be silently blocked.
    showStatus('Saving and running final database checks…');
    await run(async()=>{uncertain=true;if(operations.some(o=>o.action==='create')){candidate=null;if(chat===sharedPreviewChat&&chat){chat.managementCandidate=null;chat.pending=null;}}try{
-    const r=await rpc(publishMode?'hmu_tt_publication_apply_v330':'hmu_tt_management_apply_v329',{p_revision:info.revision,p_generation:info.generation,p_grant_id:info.grant_id,p_week:wk,p_items:operations,p_confirm:true});
-    if(!current())return;if(!r||(publishMode?(r.publication_pilot!==true||r.delivery_confirmed!==false||!Number.isSafeInteger(r.queued_jobs)||r.queued_jobs<0):r.draft_only!==true)||r.college!==col||r.stage!==st||r.applied!==operations.length||!Array.isArray(r.ids)||r.ids.length!==operations.length||!operations.every(x=>r.ids.includes(x.id)))throw Error('Unexpected result; refresh the timetable before retrying.');
+    const r=await rpc(override?'hmu_tt_publication_override_v3313':publishMode?'hmu_tt_publication_apply_v330':'hmu_tt_management_apply_v329',{p_revision:info.revision,p_generation:info.generation,p_grant_id:info.grant_id,p_week:wk,p_items:operations,p_confirm:true,...(override?{p_reason:override.reason,p_fingerprint:override.fingerprint}:{})});
+    if(!current())return;if(!r||(override&&r.override_applied!==true)||(publishMode?(r.publication_pilot!==true||r.delivery_confirmed!==false||!Number.isSafeInteger(r.queued_jobs)||r.queued_jobs<0):r.draft_only!==true)||r.college!==col||r.stage!==st||r.applied!==operations.length||!Array.isArray(r.ids)||r.ids.length!==operations.length||!operations.every(x=>r.ids.includes(x.id)))throw Error('Unexpected result; refresh the timetable before retrying.');
     if(candidate&&chat===sharedPreviewChat){chat.managementCandidate=null;chat.pending=null;}
     candidate=null;
-    const receipt=publishMode?`${r.applied} publication operation(s) committed. ${r.queued_jobs} notification job(s) queued. Delivery not yet verified.`:`${r.applied} draft operation(s) committed. No publication requested.`;
+    const receipt=publishMode?`${override?'Hall override committed and audited.':r.applied+' publication operation(s) committed.'} ${r.queued_jobs} notification job(s) queued. Delivery not yet verified.`:`${r.applied} draft operation(s) committed. No publication requested.`;
     if(inline){
      // A valid write receipt is authoritative even if the subsequent list fetch fails.
      panel.replaceChildren(make('div','Session '+(operations[0].action==='cancel'?'cancelled':operations[0].action==='restore'?'restored':'updated'),'hmu-create-title'),make('div',summary.split('\nAfter: ').at(-1),'hmu-create-sub'),status,button('Manage TEST publications',()=>run(async()=>{await managementLoad();uncertain=false;})));
@@ -8754,7 +8779,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
      const groupText=row=>row.group_numbers.map(n=>n<=26?String.fromCharCode(64+n):String(n)).join(', ');
      const values=row=>({Title:row.title,Subject:row.subject,'Teaching period':row.block,'Teaching type':row.session_type,Date:row.session_date,Time:row.start_time+'–'+row.end_time,Venue:row.location,Groups:groupText(row),Status:row.status});
      const show=(data,action)=>{
-      const after={...r,...(data||{}),status:action==='cancel'?'cancelled':'scheduled'},beforeValues=values(r),afterValues=values(after);
+      delete review.dataset.conflict;const after={...r,...(data||{}),status:action==='cancel'?'cancelled':'scheduled'},beforeValues=values(r),afterValues=values(after);
       const top=make('div',undefined,'hmu-create-top');top.append(make('span',action==='edit'?'Proposed session modification':action==='cancel'?'Proposed cancellation':'Proposed restoration'),make('span','TEST publication','hmu-create-tag'));
       const session=make('div',undefined,'hmu-pilot-session');const prettyDate=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(after.session_date+'T12:00:00Z'));session.append(make('strong',after.title,'hmu-create-title'),make('div',college.options[college.selectedIndex].text+' · Stage '+st+' · '+after.block+' · Group '+groupText(after)+' · '+after.session_type,'hmu-create-sub'),make('div',after.start_time+'–'+after.end_time,'hmu-batch-time'),make('div',prettyDate+(r.location===after.location?' · '+after.location:''),'hmu-create-note'));
       const changes=make('div',undefined,'hmu-pilot-changes');
@@ -8772,19 +8797,28 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
       if(!changed){preflight.textContent='No changes requested.';return;}
       const activeReview=()=>current()&&review.isConnected&&review.contains(preflight);
       const check=async()=>{try{
-        const p=await rpc('hmu_tt_publication_preview_v3312',{p_revision:info.revision,p_generation:info.generation,p_grant_id:info.grant_id,p_week:wk,p_item:op});
+        const p=await rpc('hmu_tt_publication_preview_v3313',{p_revision:info.revision,p_generation:info.generation,p_grant_id:info.grant_id,p_week:wk,p_item:op});
         if(!activeReview())return;
-        if(!p||p.version!==1||p.college!==col||p.stage!==st||p.id!==r.id||typeof p.clear!=='boolean'||typeof p.audience_ok!=='boolean'||!Number.isSafeInteger(p.conflict_count)||p.conflict_count<0||!Array.isArray(p.conflicts)||!Array.isArray(p.alternatives)||!Array.isArray(p.times)||p.clear!==(p.conflict_count===0&&p.audience_ok))throw Error('Unexpected validation result.');
+        if(!p||p.version!==2||typeof p.override_allowed!=='boolean'||(p.override_allowed&&(!p.audience_ok||p.clear||p.conflict_count<1||typeof p.override_fingerprint!=='string'||!/^[a-f0-9]{32}$/.test(p.override_fingerprint)))||p.college!==col||p.stage!==st||p.id!==r.id||typeof p.clear!=='boolean'||typeof p.audience_ok!=='boolean'||!Number.isSafeInteger(p.conflict_count)||p.conflict_count<0||!Array.isArray(p.conflicts)||!Array.isArray(p.alternatives)||!Array.isArray(p.times)||p.clear!==(p.conflict_count===0&&p.audience_ok))throw Error('Unexpected validation result.');
         if(p.clear){preflight.dataset.state='ok';preflight.textContent='Academic and recorded-conflict checks passed. Final checks on confirmation.';confirmButton.removeAttribute('data-hmu-disabled');confirmButton.disabled=busyWrite;return;}
-        preflight.dataset.state='blocked';preflight.textContent=p.conflict_count?`${p.conflict_count} recorded scheduling conflict(s). Choose another option.`:'Test audience approval needs attention.';
-        details.open=true;
-        for(const c of p.conflicts.slice(0,12)){details.append(make('div',`Stage ${c.stage} · ${c.title} · ${c.start_time||'?'}–${c.end_time||'?'} · ${c.location||'Unspecified venue'} · ${c.publication_status}`,'hmu-create-note'));}
-        if(!p.audience_ok)details.append(make('div','An affected push recipient is not approved.','hmu-create-note'));
+        preflight.dataset.state='blocked';preflight.replaceChildren();
+        const warnHead=make('div',undefined,'hmu-override-warning-head'),mark=make('span','!','hmu-override-mark'),warnText=make('div');mark.setAttribute('aria-hidden','true');warnText.append(make('strong',p.conflict_count?'Scheduling conflict detected':'Test audience approval required'),make('div',p.conflict_count?`${p.conflict_count} recorded booking${p.conflict_count===1?'':'s'} overlap the proposed session.`:'An affected push recipient is not approved.','hmu-override-description'));warnHead.append(mark,warnText);preflight.append(warnHead);
+        if(p.conflict_count){review.dataset.conflict='true';const list=make('div',undefined,'hmu-override-conflicts');for(const c of p.conflicts.slice(0,12)){const line=make('div',undefined,'hmu-override-conflict'),left=make('div');left.append(make('strong',c.title||'Untitled session'),make('div',`Stage ${c.stage} · ${c.start_time||'?'}–${c.end_time||'?'} · ${c.location||'Unspecified venue'}`,'hmu-override-description'));line.append(left,make('span',c.publication_status==='draft'?'Draft':String(c.publication_status||'Unknown'),'hmu-override-tag'));list.append(line);}preflight.append(list);if(p.conflict_count>p.conflicts.length)preflight.append(make('div','Additional conflicts exist.','hmu-override-description'));}
+        if(!p.audience_ok)preflight.append(make('div','Audience approval is incomplete. Saving is blocked.','hmu-override-description'));
         if(action==='edit'&&p.audience_ok){
          const halls=p.alternatives.filter(v=>typeof v==='string'&&info.catalogue.venues.includes(v)).slice(0,9);
-         if(halls.length){options.append(make('div','Alternative registered halls · same time','hmu-create-note'));for(const hall of halls)options.append(button(hall,()=>show({...data,location:hall},'edit')));}
+         if(halls.length){const section=make('div',undefined,'hmu-override-option-group'),chips=make('div',undefined,'hmu-override-chips');section.append(make('strong','Alternative halls'),make('div','Same time · no recorded overlap','hmu-create-note'),chips);for(const hall of halls)chips.append(button(hall,()=>show({...data,location:hall},'edit')));options.append(section);}
          const times=p.times.filter(v=>v&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.start_time)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.end_time)&&v.start_time<v.end_time).slice(0,3);
-         if(times.length){options.append(make('div','Alternative times · same hall','hmu-create-note'));for(const t of times)options.append(button(t.start_time+'–'+t.end_time,()=>show({...data,start_time:t.start_time,end_time:t.end_time},'edit')));}
+         if(times.length){const section=make('div',undefined,'hmu-override-option-group'),chips=make('div',undefined,'hmu-override-chips');section.append(make('strong','Alternative times'),make('div','Same hall · no recorded overlap','hmu-create-note'),chips);for(const t of times)chips.append(button(t.start_time+'–'+t.end_time,()=>show({...data,start_time:t.start_time,end_time:t.end_time},'edit')));options.append(section);}
+         if(p.override_allowed&&col==='medicine'&&st===1&&isSuper()){
+          const overrideBox=make('details',undefined,'hmu-override-box');overrideBox.append(make('summary','Override draft hall conflicts'),make('div','Super admin · TEST only. Proceed only if you have verified the hall is physically free. The conflicting drafts will not be changed.','hmu-create-note'));
+          const reasonLabel=make('label','Reason for override','hmu-override-label'),reason=make('textarea');reason.rows=2;reason.maxLength=300;reason.placeholder='e.g. Confirmed with Stage 2 admin that the drafts are outdated';reasonLabel.append(reason);
+          const checkLabel=make('label',undefined,'hmu-override-consent'),agree=make('input');agree.type='checkbox';checkLabel.append(agree,make('span','I verified the hall is available and accept the recorded draft overlaps.'));
+          const valid=()=>agree.checked&&reason.value.trim().length>=10&&reason.value.trim().length<=300&&!/[\x00-\x1f\x7f]/.test(reason.value);
+          const force=button('Confirm hall override',()=>{if(!activeReview()||!valid()||!isSuper())return;void apply([op],`Before: ${managementDescribe(r)} · ${r.status}\nAfter: ${managementDescribe(after)} · ${after.status}`,review,{reason:reason.value.trim(),fingerprint:p.override_fingerprint});});force.classList.add('hmu-override-action');force.setAttribute('data-hmu-disabled','');force.disabled=true;
+          const sync=()=>{if(valid()){force.removeAttribute('data-hmu-disabled');force.disabled=busyWrite;}else{force.setAttribute('data-hmu-disabled','');force.disabled=true;}};agree.onchange=sync;reason.oninput=sync;
+          overrideBox.append(reasonLabel,checkLabel,force);options.append(overrideBox);
+         }else if(p.conflict_count){options.append(make('div','Override unavailable for this conflict. Choose an alternative or correct the existing timetable record.','hmu-create-note'));}
         }
       }catch(e){if(activeReview()){preflight.dataset.state='blocked';preflight.textContent='Preview unavailable: '+String(e.message||'Request failed').slice(0,300)+'. Nothing saved.';options.replaceChildren(button('Retry checks',()=>{options.replaceChildren();preflight.textContent='Checking…';void check();}));}}};void check();
      };
