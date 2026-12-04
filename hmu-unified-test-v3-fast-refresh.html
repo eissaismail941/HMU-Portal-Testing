@@ -7130,6 +7130,16 @@ function ttAdminShow(context,action="manage",sessionId=null){
  #assistantChat .hmu-compact-actions button.primary{grid-column:1/-1}
  #assistantChat .hmu-compact-actions button[data-hmu-disabled]{background:#f3f5f8;color:#718096;border:1px solid #e5eaf0;opacity:1;cursor:not-allowed}
  #assistantChat .hmu-compact-proposal .hmu-create-note{font-size:12px;line-height:1.45;margin:0}
+ #assistantChat .hmu-pilot-review{display:grid;gap:10px;padding:0;box-shadow:none}
+ #assistantChat .hmu-pilot-changes{display:grid;gap:6px}
+ #assistantChat .hmu-pilot-change{display:grid;gap:5px;border:1px solid #e5eaf1;border-radius:11px;padding:9px 12px}
+ #assistantChat .hmu-pilot-compare{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:8px;align-items:center;font-size:15px;overflow-wrap:anywhere}
+ #assistantChat .hmu-pilot-before{color:#64748b}#assistantChat .hmu-pilot-after{color:#1677ff}
+ #assistantChat .hmu-pilot-result:not(:empty){padding:10px 12px;border-radius:10px;background:#f1f6fc;color:#243c59;font-size:13px;line-height:1.5;white-space:normal}
+ #assistantChat .hmu-pilot-result[data-error=true]:not(:empty){background:#fff1f0;color:#a93227}
+ #assistantChat .hmu-pilot-result:empty{display:none}
+ #assistantChat .hmu-pilot-review details>div{padding-bottom:9px}
+
  @media(max-width:520px){#assistantChat .hmu-compact-proposal{padding:12px;gap:9px}#assistantChat .hmu-compact-proposal .hmu-batch-item{padding:10px 11px}#assistantChat .hmu-compact-actions button{font-size:12px;padding:9px 6px}}
  #assistantChat .hmu-create-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#64748b;font-size:12px}
  #assistantChat .hmu-create-tag{background:#eaf3ff;color:#1677ff;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:650}
@@ -8613,16 +8623,29 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    }
    return {fields,read:()=>{const v=Object.fromEntries(managementFields.map(k=>[k,controls[k].value.trim()]));if(Object.values(v).some(x=>!x))throw Error('Complete all session details, including TEST title and teaching type.');if(!/^TEST \S/.test(v.title))throw Error('Use a title beginning with TEST.');v.group_numbers=v.group_numbers.split(/\s*(?:,|\band\b|&)\s*/i).map(x=>/^[A-Z]$/i.test(x)?x.toUpperCase().charCodeAt(0)-64:/^[1-9]\d{0,2}$/.test(x)?Number(x):NaN);if(v.group_numbers.some(x=>!info.catalogue.groups.includes(x))||new Set(v.group_numbers).size!==v.group_numbers.length)throw Error('Enter distinct registered groups.');if(v.start_time>=v.end_time||v.session_date<wk||v.session_date>addDays(wk,6))throw Error('Check the session date and times.');return v;}};
   }
-  async function apply(operations,summary){
-   if(!current()||!info?.enabled||uncertain||publishMode&&!pub?.enabled)return;
+  async function apply(operations,summary,inlineReview=null){
+   const inline=inlineReview!==null;
+   const showStatus=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);if(inline&&inlineReview.isConnected){inlineReview.append(status);status.scrollIntoView({block:'nearest'});}};
+   if(!current())return;
+   if(!info?.enabled||publishMode&&!pub?.enabled){showStatus('The pilot is disabled or expired. Reload publications before continuing.',true);return;}
+   if(uncertain){showStatus('Previous operation not confirmed. Reload publications before retrying.',true);return;}
    const prompt=publishMode?'Confirm TEST publication changes? The approved active test audience can see the sessions and notification jobs may be queued. Verify room capacity, suitability and lecturer availability. Final checks run on the server.':'Confirm TEST draft changes only? No publishing or notifications. Final database validation is required.';
-   if(!confirm(`${col} · Stage ${st}\n${summary}\n\n${prompt}`))return;
+   if(!inline&&!confirm(`${col} · Stage ${st}\n${summary}\n\n${prompt}`))return;
+   // The inline card explicitly identifies the operation and notification audience.
+   // Its Confirm button is the approval; no second browser dialog can be silently blocked.
+   showStatus('Saving and running final database checks…');
    await run(async()=>{uncertain=true;if(operations.some(o=>o.action==='create')){candidate=null;if(chat===sharedPreviewChat&&chat){chat.managementCandidate=null;chat.pending=null;}}try{
     const r=await rpc(publishMode?'hmu_tt_publication_apply_v330':'hmu_tt_management_apply_v329',{p_revision:info.revision,p_generation:info.generation,p_grant_id:info.grant_id,p_week:wk,p_items:operations,p_confirm:true});
     if(!current())return;if(!r||(publishMode?(r.publication_pilot!==true||r.delivery_confirmed!==false||!Number.isSafeInteger(r.queued_jobs)||r.queued_jobs<0):r.draft_only!==true)||r.college!==col||r.stage!==st||r.applied!==operations.length||!Array.isArray(r.ids)||r.ids.length!==operations.length||!operations.every(x=>r.ids.includes(x.id)))throw Error('Unexpected result; refresh the timetable before retrying.');
     if(candidate&&chat===sharedPreviewChat){chat.managementCandidate=null;chat.pending=null;}
-    candidate=null;await managementLoad();uncertain=false;status.textContent=publishMode?`${r.applied} publication operation(s) committed. ${r.queued_jobs} notification job(s) queued. Delivery not yet verified.`:`${r.applied} draft operation(s) committed. No publication requested.`;status.dataset.error='false';void load();
-   }catch(e){if(current()){status.textContent='Operation not confirmed. Reload draft management and inspect the timetable before retrying. '+String(e.message||'').slice(0,300);status.dataset.error='true';} }});
+    candidate=null;
+    const receipt=publishMode?`${r.applied} publication operation(s) committed. ${r.queued_jobs} notification job(s) queued. Delivery not yet verified.`:`${r.applied} draft operation(s) committed. No publication requested.`;
+    if(inline){
+     // A valid write receipt is authoritative even if the subsequent list fetch fails.
+     panel.replaceChildren(make('div','Session '+(operations[0].action==='cancel'?'cancelled':operations[0].action==='restore'?'restored':'updated'),'hmu-create-title'),make('div',summary.split('\nAfter: ').at(-1),'hmu-create-sub'),status,button('Manage TEST publications',()=>run(async()=>{await managementLoad();uncertain=false;})));
+     status.textContent=receipt;status.dataset.error='false';status.classList.add('hmu-pilot-result');status.scrollIntoView({block:'nearest'});void load();
+    }else{await managementLoad();uncertain=false;status.textContent=receipt;status.dataset.error='false';void load();}
+   }catch(e){if(current()){showStatus('Operation not confirmed. '+String(e.message||'Request failed').slice(0,400)+' Reload and inspect the timetable before retrying.',true);if(inline&&inlineReview.isConnected&&!inlineReview.querySelector('[data-pilot-reload]')){const reload=button('Reload publications',()=>run(async()=>{await managementLoad();uncertain=false;status.textContent='Publications reloaded. Review the current session before retrying.';status.dataset.error='false';}));reload.dataset.pilotReload='true';inlineReview.append(reload);}} }});
   }
   function render(){
    if(!current()||!info)return;panel.replaceChildren(make('div',publishMode?'TEST publication management':'TEST draft management','hmu-create-title'),make('div',`${col} · Stage ${st} · ${wk} to ${addDays(wk,6)}`,'hmu-create-sub'));
@@ -8692,14 +8715,26 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
     if(selected.length!==1){panel.append(make('div',selected.length?'More than one eligible TEST session matches. Choose the exact session below. Nothing saved.':'No matching eligible TEST publication in this week. Check its title and selected week. Nothing saved.','hmu-create-note'));task=null;}
     else{
      const r=selected[0],request=task;task=null;
-     const review=make('section',undefined,'hmu-cat-review hmu-compact-proposal');panel.append(review);
-     const show=(data,action)=>{review.replaceChildren(make('div','Proposed '+(action==='edit'?'session modification':action==='cancel'?'cancellation':'restoration'),'hmu-create-title'),make('strong',r.title),make('div','Current: '+managementDescribe(r)+' · '+r.status,'hmu-create-note'),make('div','Proposed: '+managementDescribe(data||r)+' · '+(action==='cancel'?'cancelled':'scheduled'),'hmu-create-sub'),make('div','Final academic, recorded-conflict and audience checks run on confirmation. Approved students may receive a notification. Nothing saved.','hmu-create-note'));
+     const review=make('section',undefined,'hmu-compact-proposal hmu-pilot-review');panel.replaceChildren(review);
+     const groupText=row=>row.group_numbers.map(n=>n<=26?String.fromCharCode(64+n):String(n)).join(', ');
+     const values=row=>({Title:row.title,Subject:row.subject,'Teaching period':row.block,'Teaching type':row.session_type,Date:row.session_date,Time:row.start_time+'–'+row.end_time,Venue:row.location,Groups:groupText(row),Status:row.status});
+     const show=(data,action)=>{
+      const after={...r,...(data||{}),status:action==='cancel'?'cancelled':'scheduled'},beforeValues=values(r),afterValues=values(after);
+      const top=make('div',undefined,'hmu-create-top');top.append(make('span',action==='edit'?'Proposed session modification':action==='cancel'?'Proposed cancellation':'Proposed restoration'),make('span','TEST publication','hmu-create-tag'));
+      const session=make('div',undefined,'hmu-batch-item');session.append(make('strong',after.title,'hmu-batch-title'),make('div',after.subject+' · '+after.block+' · Group '+groupText(after),'hmu-create-sub'),make('div',after.start_time+'–'+after.end_time,'hmu-batch-time'),make('div',after.session_date+' · '+after.location+' · '+after.session_type,'hmu-create-note'));
+      const changes=make('div',undefined,'hmu-pilot-changes');
+      for(const key of Object.keys(beforeValues)){if(beforeValues[key]===afterValues[key])continue;const line=make('div',undefined,'hmu-pilot-change'),compare=make('div',undefined,'hmu-pilot-compare');compare.append(make('span',beforeValues[key],'hmu-pilot-before'),make('span','→','hmu-bulk-arrow'),make('strong',afterValues[key],'hmu-pilot-after'));line.append(make('span',key,'hmu-bulk-label'),compare);changes.append(line);}
+      if(!changes.childNodes.length){changes.append(make('div','No changes requested. Edit the proposal or discard it.','hmu-create-note'));}
+      const details=make('details',undefined,'hmu-compact-details');details.append(make('summary','Validation & test audience'),make('div','Final academic, recorded-conflict and audience checks run on confirmation. Room capacity, suitability and lecturer availability require manual verification.','hmu-create-note'),make('div','Approved active push recipients: '+Object.entries(pub.approved_groups).map(([g,n])=>'Group '+(Number(g)<=26?String.fromCharCode(64+Number(g)):g)+': '+n).join(' · '),'hmu-create-note'));
+      status.textContent='';status.dataset.error='false';status.classList.add('hmu-pilot-result');
+      review.replaceChildren(top,make('div','Medicine'===col?'Medicine · Stage '+st:college.options[college.selectedIndex].text+' · Stage '+st,'hmu-create-sub'),session,changes,details,make('div','Confirm to apply this TEST change. Approved affected students may be notified. Nothing saved yet.','hmu-create-note'));
       const op={action,id:r.id,expected_updated_at:r.updated_at,...(action==='edit'?{data}:{})};
-      review.append(button(action==='edit'?'Confirm & Update':action==='cancel'?'Confirm cancellation':'Confirm restoration',()=>void apply([op],`Before: ${managementDescribe(r)} · ${r.status}
-After: ${managementDescribe(data||r)} · ${action==='cancel'?'cancelled':'scheduled'}`),true));
-      const actions=make('div',undefined,'hmu-compact-actions');if(action==='edit')actions.append(button('Edit manually',()=>manualReview(data)));actions.append(button('Discard',()=>render()));review.append(actions);
+      const actions=make('div',undefined,'hmu-compact-actions');
+      const confirmButton=button(action==='edit'?'Confirm & Update':action==='cancel'?'Confirm cancellation':'Confirm restoration',()=>void apply([op],`Before: ${managementDescribe(r)} · ${r.status}\nAfter: ${managementDescribe(after)} · ${after.status}`,review),true);
+      if(Object.keys(beforeValues).every(k=>beforeValues[k]===afterValues[k])){confirmButton.setAttribute('data-hmu-disabled','');confirmButton.disabled=true;}
+      actions.append(confirmButton);if(action==='edit')actions.append(button('Edit manually',()=>manualReview(data)));actions.append(button('Discard',()=>render()));review.append(actions,status);
      };
-     const manualReview=data=>{const form=editForm(data,false);review.replaceChildren(make('div','Edit '+r.title,'hmu-create-title'),form.fields,button('Review changes',()=>{try{show(form.read(),'edit');}catch(e){status.textContent=e.message;status.dataset.error='true';}},true),button('Discard',()=>render()));};
+     const manualReview=data=>{const form=editForm(data,false);status.textContent='';status.dataset.error='false';review.replaceChildren(make('div','Edit '+r.title,'hmu-create-title'),form.fields,button('Review changes',()=>{try{show(form.read(),'edit');}catch(e){status.textContent=e.message;status.dataset.error='true';}},true),button('Discard',()=>render()),status);};
      try{if((request.action==='edit'||request.action==='manual'||request.action==='cancel')&&r.status!=='scheduled'||request.action==='restore'&&r.status!=='cancelled')throw Error('This operation does not match the current session status.');if(request.action==='manual')manualReview(r);else show(request.action==='edit'?pilotCommandData(r,request,info.catalogue):null,request.action);return;}catch(e){review.append(make('div',e.message+' Nothing saved.','hmu-create-note'),button('Back to publications',()=>render()));return;}
     }
    }
@@ -8738,7 +8773,7 @@ After: ${managementDescribe(data||r)} · ${action==='cancel'?'cancelled':'schedu
    const prior=sharedPreviewChat?.priorLabel||scopeEl.textContent;
    stage1Pending=null;stage1Retire();assistantApprovalRetire();assistantClear();assistantTaskMemory=null;assistantConversationState=null;assistantPreviewContext=null;assistantChatHistory=[];assistantReplyHistory=[];assistantArchiveId=null;
    sharedPreviewChat={college:collegeKey,stage:stageNumber,week:selectedWeek,priorLabel:prior,pending:null,turns:0,natural:sharedNaturalStart(wireInstruction),history:[]};
-   scopeEl.textContent=college.options[college.selectedIndex].text+' · Stage '+stageNumber+' · Preview · UI v33.0';
+   scopeEl.textContent=college.options[college.selectedIndex].text+' · Stage '+stageNumber+' · Preview · UI v33.1.1';
   }
   const chat=sharedPreviewChat;
   managementPanel=null;chat.managementCandidate=null;
