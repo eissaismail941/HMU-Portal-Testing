@@ -8662,6 +8662,57 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
   finally{clearTimeout(timer);if(alive()){lock(false);note($('assistantMsg'));}}
   if(task&&active())await managementOpen(null,false,true,task);
  }
+ function pilotDeletionRequest(raw){
+  const text=String(raw||'').trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|hey|hi|bro|okay|okey|ok|and|also)[,!. ]+)*(?:(?:can|could|would) you\s+)?(?:please\s+)?/i,'');
+  const m=text.match(/^(?:delete|remove|archive)\s+(.+)$/i);if(!m)return null;
+  let target=m[1].trim().replace(/\s+please$/i,'').replace(/\s+from (?:the |my )?timetable$/i,'').trim();
+  if(/^(?:all (?:the )?)?cancelled (?:draft )?sessions(?: (?:in |for )?this week)?$/i.test(target))return {kind:'cancelled',draftOnly:/\bdraft\b/i.test(target)};
+  if(/^(?:it|this|that|(?:this|that|the same) (?:session|lecture))$/i.test(target))return {kind:'focus'};
+  if(/\b(?:all|every|everything)\b/i.test(target))return {kind:'unsupported'};
+  let visibility='';const prefix=target.match(/^(?:the\s+)?(published|draft)\s+(?:session\s+)?(.+)$/i),suffix=target.match(/^(.+?)\s+(draft|publication)$/i);
+  if(prefix){visibility=prefix[1].toLowerCase();target=prefix[2];}else if(suffix){visibility=suffix[2].toLowerCase()==='publication'?'published':'draft';target=suffix[1];}
+  target=target.replace(/^the\s+session\s+/i,'').replace(/^session\s+/i,'');
+  return {kind:'title',title:target,visibility};
+ }
+ async function pilotDeleteAsk(raw,request){
+  const col=college.value,st=Number(stage.value),wk=week,owner=auth?.user?.id,focus=pilotFocusCurrent();
+  assistantChatBubble('user',raw);$('assistantChatText').value='';resizeAssistantComposer();
+  if(sharedPreviewChat){assistantChatBubble('assistant','Exit the unsaved scheduling preview or start a new chat first. No existing session was removed.');return;}
+  managementPanel=null;pilotFocus=null;assistantApprovalRetire();stage1Retire();
+  if(!isSuper()||col!=='medicine'||st!==1||!owner){assistantChatBubble('assistant','Chat removal is currently limited to the authorised Medicine Stage 1 super-admin pilot. Use the existing manual editor. Nothing changed.');return;}
+  if(request.kind==='unsupported'){assistantChatBubble('assistant','Name one session, or ask for cancelled sessions this week. Unrestricted bulk deletion is not available. Nothing changed.');return;}
+  const panel=make('section',undefined,'hmu-compact-proposal');assistantChatBubble('assistant','Review session removal.').querySelector('.chat-bubble').append(panel);managementPanel=panel;
+  const active=()=>alive()&&isSuper()&&managementPanel===panel&&panel.isConnected&&!$('assistantChat').hidden&&!$('assistantPanel').hidden&&college.value===col&&Number(stage.value)===st&&week===wk&&auth?.user?.id===owner;
+  const msg=make('div','Finding eligible sessions…','hmu-create-note');msg.setAttribute('role','status');panel.append(msg);
+  const common={p_college:col,p_stage:st};let mg,pub,records=[],selected=[],terminal=false;
+  const call=async(name,body,access)=>api('/rest/v1/rpc/'+name,{method:'POST',token:access,body:{...common,...body}});
+  function button(label,fn,primary=false){const b=make('button',label,primary?'primary':undefined);b.type='button';b.onclick=()=>{if(active()&&!busyWrite&&!terminal)return fn();};return b;}
+  const describe=r=>[r.session_date,String(r.start_time||'').slice(0,5)+'–'+String(r.end_time||'').slice(0,5),r.location||'No hall',r.publication_status==='published'?'Published':'Draft',r.status==='cancelled'?'Cancelled':'Scheduled',Array.isArray(r.group_numbers)&&r.group_numbers.length?'Group '+r.group_numbers.map(n=>n<=26?String.fromCharCode(64+n):n).join(', '):'All / unspecified groups'].join(' · ');
+  const error=e=>{if(active()){msg.textContent=String(e.message||'Removal unavailable').slice(0,400)+' No further action taken. Check the timetable before retrying.';msg.dataset.error='true';}};
+  const finish=(title,detail)=>{terminal=true;panel.replaceChildren(make('div',title,'hmu-create-title'),make('div',detail,'hmu-create-note'));};
+  function review(list){if(!active()||terminal)return;selected=list;panel.replaceChildren(make('div',list.length===1?'Remove session':'Delete cancelled TEST drafts','hmu-create-title'));for(const r of list){const line=make('div',undefined,'hmu-batch-item');line.append(make('strong',r.title),make('div',describe(r),'hmu-create-sub'));panel.append(line);}
+   const published=list[0].publication_status==='published';panel.append(make('div',published?'Removes this publication from the timetable; history is retained. Active sessions are cancelled and approved students may be notified.':'Permanently deletes the selected unpublished draft'+(list.length===1?'':'s')+'. No student notification.','hmu-create-note'));
+   const actions=make('div',undefined,'hmu-compact-actions');actions.append(button(published?'Confirm removal':'Confirm deletion',()=>commit(),true),button('Discard',()=>finish('Removal discarded','Nothing changed.')));msg.textContent='Nothing saved yet.';msg.dataset.error='false';panel.append(actions,msg);
+  }
+  function choices(list){panel.replaceChildren(make('div','Choose a session to remove','hmu-create-title'),make('div','Review each exact session before confirmation. Published sessions and manual drafts are removed individually.','hmu-create-note'));for(const r of list){const line=make('div',undefined,'hmu-batch-item');line.append(make('strong',r.title),make('div',describe(r),'hmu-create-sub'),button('Review removal',()=>review([r])));panel.append(line);}
+   if(request.kind==='cancelled'&&list.length<=4&&list.every(r=>r.publication_status==='draft'&&r.packageDraft))panel.append(button('Review all '+list.length+' cancelled TEST drafts',()=>review(list),true));panel.append(button('Discard',()=>finish('Removal discarded','Nothing changed.')),msg);msg.textContent='Nothing saved yet.';}
+  async function commit(){if(!active()||busyWrite||terminal||!selected.length)return;const list=selected.slice(),published=list[0].publication_status==='published';terminal=true;lock(true);msg.textContent='Removing session…';msg.dataset.error='false';try{const access=await token();if(!active())throw Error('Account or scope changed');let receipt;
+   if(published){if(list.length!==1)throw Error('Only one published session per confirmation');const r=list[0],v=await call('hmu_tt_archive_session_v3321',{p_id:r.id,p_updated_at:r.updated_at,p_confirm:true},access);if(v?.archived!==true||v.id!==r.id||!Number.isSafeInteger(v.queued_jobs)||v.queued_jobs<0)throw Error('Removal result not confirmed');receipt='History retained. '+v.queued_jobs+' notification job(s) queued. Delivery not yet verified.';}
+   else if(list.every(r=>r.packageDraft)){if(list.length>4)throw Error('Select at most four TEST drafts');const v=await call('hmu_tt_management_apply_v329',{p_revision:mg.revision,p_generation:mg.generation,p_grant_id:mg.grant_id,p_week:wk,p_items:list.map(r=>({id:r.id,action:'delete',expected_updated_at:r.updated_at})),p_confirm:true},access);if(v?.draft_only!==true||v.applied!==list.length||v.college!==col||v.stage!==st||!Array.isArray(v.ids)||v.ids.length!==list.length||!list.every(r=>v.ids.includes(r.id)))throw Error('Deletion result not confirmed');receipt='Unpublished TEST draft'+(list.length===1?'':'s')+' permanently deleted.';}
+   else{if(list.length!==1||list[0].publication_status!=='draft')throw Error('Manual drafts must be removed individually');const r=list[0];const q=new URLSearchParams({college:'eq.'+col,stage:'eq.'+st,created_by:'eq.'+owner,id:'eq.'+r.id,updated_at:'eq.'+r.updated_at,publication_status:'eq.draft',status:'eq.'+r.status});q.append('session_date','gte.'+wk);q.append('session_date','lte.'+addDays(wk,6));const v=await write('DELETE',q);if(v?.id!==r.id)throw Error('Draft deletion result not confirmed');receipt='Unpublished draft permanently deleted.';}
+   if(active()){finish(published?'Session removed':list.length+' draft'+(list.length===1?'':'s')+' deleted',receipt);void load();}
+  }catch(e){error(e);if(active()){for(const b of panel.querySelectorAll('button'))b.setAttribute('data-hmu-disabled','');msg.textContent='Removal not confirmed. '+String(e.message||'Request failed').slice(0,350)+' Reload the timetable and send a fresh request before retrying.';}}
+  finally{if(alive())lock(false);}}
+  lock(true);try{const access=await token();if(!active())return;
+   const q=new URLSearchParams({college:'eq.'+col,stage:'eq.'+st,created_by:'eq.'+owner,select:'id,title,session_date,start_time,end_time,location,group_numbers,status,publication_status,updated_at,created_by,college,stage',status:'in.(scheduled,cancelled)',publication_status:'in.(draft,published)',order:'session_date.asc,start_time.asc,id.asc',limit:'101'});q.append('session_date','gte.'+wk);q.append('session_date','lte.'+addDays(wk,6));
+   const [m,p,d]=await Promise.all([call('hmu_tt_management_list_v329',{p_week:wk},access),call('hmu_tt_publication_status_v330',{p_week:wk},access),api(table+'?'+q,{token:access})]);if(!active())return;
+   if(m?.enabled!==true||m.catalogue_enabled!==true||m.college!==col||m.stage!==st||m.week!==wk||p?.enabled!==true||p.college!==col||p.stage!==st||p.week!==wk)throw Error('Active TEST management and publication approvals required');
+   if(!Array.isArray(m.items)||m.items.length>=100||!Array.isArray(d)||d.length>100||d.some(r=>!r||typeof r.id!=='string'||!r.updated_at||typeof r.title!=='string'||r.created_by!==owner||r.college!==col||r.stage!==st||r.session_date<wk||r.session_date>addDays(wk,6)||!['draft','published'].includes(r.publication_status)||!['scheduled','cancelled'].includes(r.status))||new Set(d.map(r=>r.id)).size!==d.length)throw Error('Unexpected or oversized session list. Use manual editor.');
+   mg=m;pub=p;if(m.items.some(x=>!x||typeof x.id!=='string'||typeof x.updated_at!=='string'||!d.some(r=>r.id===x.id&&r.publication_status==='draft'&&r.updated_at===x.updated_at)))throw Error('Draft list changed during review; request a fresh list');records=d.map(r=>({...r,packageDraft:m.items.some(x=>x.id===r.id)}));
+   let matches=[];if(request.kind==='focus'){if(focus?.id)matches=records.filter(r=>r.id===focus.id&&(!focus.updated_at||r.updated_at===focus.updated_at));}else if(request.kind==='cancelled'){matches=records.filter(r=>r.status==='cancelled'&&(!request.draftOnly||r.publication_status==='draft'));}else{matches=records.filter(r=>pilotTitleKey(r.title)===pilotTitleKey(request.title)&&(!request.visibility||r.publication_status===request.visibility));}
+   if(!matches.length){finish('No matching session','Name an existing session in the selected week. Nothing removed.');return;}if(matches.length===1)review(matches);else choices(matches);
+  }catch(e){error(e);}finally{if(alive())lock(false);}
+ }
  function pilotSessionCommand(raw){
   const text=String(raw).trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|okey|okay|ok|bro)[, ]+)+/i,'');
   let m;
@@ -8920,6 +8971,8 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
  $('assistantChatSend').onclick=async()=>{
   if(!alive()||busyWrite||importBusy||$('assistantChat').hidden)return;
   const managementRaw=$('assistantChatText').value.trim();
+  const deletion=managementRaw.length<=500?pilotDeletionRequest(managementRaw):null;
+  if(deletion&&isSuper()&&college.value==='medicine'&&Number(stage.value)===1){await pilotDeleteAsk(managementRaw,deletion);return;}
   const contextualStage=!sharedPreviewChat&&isSuper()&&college.value==='medicine'&&Number(stage.value)===1;
   if(contextualStage&&managementRaw.length>=2&&managementRaw.length<=500&&pilotNaturalIntent(managementRaw)&&(pilotFollowup(managementRaw)||!pilotSessionCommand(managementRaw))){await pilotNaturalAsk(managementRaw);return;}
   pilotFocus=null;
