@@ -8573,7 +8573,7 @@ function naturalGroupScope(raw,history=[],replies=[]){
  function assistantChatBubble(role,text){const t=make('div',undefined,'chat-turn'+(role==='user'?' user':''));t.append(make('div',role==='user'?'You':'HMU AI','chat-role'),make('div',text,'chat-bubble'));$('assistantChatThread').append(t);assistantArchiveRecord(role,text);return t;}
  function assistantChatRecord(raw,reply){assistantChatHistory.push(raw);assistantReplyHistory.push(reply);assistantChatBubble('user',raw);assistantChatBubble('assistant',reply);}
  function assistantChatReset(welcome=true){
-  managementPanel=null;sharedPreviewChat=null;pilotFocus=null;
+  managementPanel=null;sharedPreviewChat=null;pilotFocus=null;pilotBatchFocus=null;
   scopedCatReset();
   if(assistantAcademicWeek())for(const x of assistantGroupInputs())x.checked=true;
   assistantArchiveId=null;assistantArchiveRender();
@@ -8732,6 +8732,27 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
    if(!matches.length){finish('No matching session','Name an existing session in the selected week. Nothing removed.');return;}if(matches.length===1)review(matches);else choices(matches);
   }catch(e){error(e);}finally{if(alive())lock(false);}
  }
+ let pilotBatchFocus=null;
+ function pilotBatchCurrent(){return pilotBatchFocus&&pilotBatchFocus.college===college.value&&pilotBatchFocus.stage===Number(stage.value)&&pilotBatchFocus.week===week?pilotBatchFocus:null;}
+ function pilotBatchIntent(raw){return /^\s*batch\s*:/i.test(raw)||Boolean(pilotBatchCurrent()&&/^(?:and|also|actually|instead|make (?:them|those)|(?:move|change|reschedule|put|shift) (?:them|those|both))\b/i.test(raw))||pilotNaturalIntent(raw)&&/\b(?:all|both|every|two|three|four|lectures|sessions)\b/i.test(raw);}
+ function pilotBatchResult(v,wk){return v&&v.version===1&&v.college==='medicine'&&v.stage===1&&v.week===wk&&typeof v.message==='string'&&v.message.length<=500&&Array.isArray(v.operations)&&(v.status==='clarify'?v.operations.length===0:v.status==='ready'&&v.operations.length>=2&&v.operations.length<=4&&new Set(v.operations.map(x=>x?.id)).size===v.operations.length&&new Set(v.operations.map(x=>x?.action)).size===1&&v.operations.every(x=>pilotValidInterpretation({version:1,college:'medicine',stage:1,week:wk,status:'ready',message:'',...x})&&x.updated_at.length>0));}
+ async function pilotBatchAsk(raw){
+  const wk=week,col=college.value,st=Number(stage.value),fresh=/^\s*batch\s*:/i.test(raw),focus=fresh?null:pilotBatchCurrent(),active=()=>alive()&&!$('assistantChat').hidden&&!$('assistantPanel').hidden&&college.value===col&&Number(stage.value)===st&&week===wk;
+  managementPanel=null;pilotFocus=null;pilotBatchFocus=null;assistantChatBubble('user',raw);$('assistantChatText').value='';resizeAssistantComposer();lock(true);note($('assistantMsg'),'HMU AI is interpreting your batch…');
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);let task=null;
+  try{const access=await token();if(!active())return;const response=await fetch('https://hmu-timetable-ai-test.eissaismail941.workers.dev/api/v15/publication-batch',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({college:col,stage:st,week_start:wk,instruction:raw.replace(/^\s*batch\s*:/i,'').trim(),pending:focus?.operations||[]}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});const v=await response.json().catch(()=>null);if(!active())return;if(!response.ok)throw Error(typeof v?.error==='string'?v.error:'Batch interpretation unavailable (HTTP '+response.status+').');if(!pilotBatchResult(v,wk))throw Error('Unexpected batch response.');if(v.status==='clarify'){pilotBatchFocus=focus;assistantChatBubble('assistant',v.message+' Nothing saved.');return;}task={batch:v.operations};}
+  catch(e){if(active())assistantChatBubble('assistant',(e.name==='AbortError'?'Batch interpretation timed out.':String(e.message||'Batch interpretation unavailable').slice(0,400))+' Nothing saved.');}
+  finally{clearTimeout(timer);if(alive()){lock(false);note($('assistantMsg'));}}
+  if(task&&active())await managementOpen(null,false,true,task);
+ }
+ function pilotBatchPrepare(tasks,records,catalogue){
+  if(!Array.isArray(tasks)||tasks.length<2||tasks.length>4||new Set(tasks.map(t=>t.id)).size!==tasks.length||new Set(tasks.map(t=>t.action)).size!==1)throw Error('Choose two to four distinct sessions with the same action.');
+  const changes=tasks.map(t=>{const r=records.find(x=>x.id===t.id);if(!r||r.updated_at!==t.updated_at||!['edit','cancel','restore'].includes(t.action)||(t.action==='restore'?r.status!=='cancelled':r.status!=='scheduled'))throw Error('One of the sessions changed or is unavailable. Start a fresh batch.');const data=t.action==='edit'?pilotCommandData(r,{...t,expected:t.updated_at},catalogue):null;return {before:r,after:{...r,...data,status:t.action==='cancel'?'cancelled':'scheduled'},op:{id:r.id,action:t.action,expected_updated_at:r.updated_at,...(data?{data}:{})}};});
+  const overlaps=[];const norm=s=>String(s).trim().toLowerCase().replace(/^(?:lecture\s+hall|hall|h)\s*(\d+)$/,'h$1');
+  for(let i=0;i<changes.length;i++)for(let j=i+1;j<changes.length;j++){const a=changes[i].after,b=changes[j].after;if(a.status==='scheduled'&&b.status==='scheduled'&&a.session_date===b.session_date&&a.start_time<b.end_time&&b.start_time<a.end_time&&(norm(a.location)===norm(b.location)||a.group_numbers.some(g=>b.group_numbers.includes(g))))overlaps.push(a.title+' / '+b.title);}
+  return {changes,overlaps};
+ }
+
  function pilotSessionCommand(raw){
   const text=String(raw).trim().replace(/[.!?]+$/,'').replace(/^(?:(?:please|okey|okay|ok|bro)[, ]+)+/i,'');
   let m;
@@ -8794,7 +8815,7 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
     if(inline){
      if(publishMode&&operations.length===1&&['edit','cancel','restore'].includes(operations[0].action))pilotFocus={college:col,stage:st,week:wk,id:operations[0].id,updated_at:'',pending:null};
      // A valid write receipt is authoritative even if the subsequent list fetch fails.
-     panel.replaceChildren(make('div','Session '+(operations[0].action==='cancel'?'cancelled':operations[0].action==='restore'?'restored':'updated'),'hmu-create-title'),make('div',summary.split('\nAfter: ').at(-1),'hmu-create-sub'),status,button('Manage TEST publications',()=>run(async()=>{await managementLoad();uncertain=false;})));
+     panel.replaceChildren(make('div',(operations.length===1?'Session ':operations.length+' sessions ')+(operations[0].action==='cancel'?'cancelled':operations[0].action==='restore'?'restored':'updated'),'hmu-create-title'),make('div',operations.length===1?summary.split('\nAfter: ').at(-1):'All reviewed operations committed in one transaction.','hmu-create-sub'),status,button('Manage TEST publications',()=>run(async()=>{await managementLoad();uncertain=false;})));
      status.textContent=receipt;status.dataset.error='false';status.classList.add('hmu-pilot-result');status.scrollIntoView({block:'nearest'});void load();
     }else{await managementLoad();uncertain=false;status.textContent=receipt;status.dataset.error='false';void load();}
    }catch(e){if(current()){showStatus('Operation not confirmed. '+String(e.message||'Request failed').slice(0,400)+' Reload and inspect the timetable before retrying.',true);if(inline&&inlineReview.isConnected&&!inlineReview.querySelector('[data-pilot-reload]')){const reload=button('Reload publications',()=>run(async()=>{await managementLoad();uncertain=false;status.textContent='Publications reloaded. Review the current session before retrying.';status.dataset.error='false';}));reload.dataset.pilotReload='true';inlineReview.append(reload);}} }});
@@ -8862,6 +8883,27 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
      if(manual){manual=false;drawManual();}else drawCreation();return;
     }
    }
+   if(publishMode&&task?.batch){
+    const tasks=task.batch;task=null;pilotFocus=null;const review=make('section',undefined,'hmu-compact-proposal hmu-pilot-review');panel.replaceChildren(review);
+    try{
+     const {changes,overlaps}=pilotBatchPrepare(tasks,pub.items,info.catalogue);pilotBatchFocus={college:col,stage:st,week:wk,operations:structuredClone(tasks)};
+     const action=tasks[0].action,top=make('div',undefined,'hmu-create-top');top.append(make('span','Batch '+(action==='edit'?'modification':action==='cancel'?'cancellation':'restoration')),make('span',changes.length+' TEST sessions','hmu-create-tag'));review.append(top,make('div','Review '+changes.length+' sessions','hmu-create-title'),make('div',`${college.options[college.selectedIndex].text} · Stage ${st} · ${wk} to ${addDays(wk,6)}`,'hmu-create-sub'));
+     const list=make('div',undefined,'hmu-pilot-changes'),checks=[];
+     for(const {before,after,op} of changes){const row=make('div',undefined,'hmu-pilot-change');row.append(make('strong',after.title,'hmu-batch-title'),make('div',after.start_time+'–'+after.end_time,'hmu-batch-time'),make('div',after.session_date+' · '+after.location+' · Group '+after.group_numbers.map(n=>String.fromCharCode(64+n)).join(', '),'hmu-create-sub'));
+      const fields=[['Date','session_date'],['Time',null],['Venue','location'],['Status','status']];for(const [label,key] of fields){const a=key?before[key]:before.start_time+'–'+before.end_time,b=key?after[key]:after.start_time+'–'+after.end_time;if(a===b)continue;const line=make('div',undefined,'hmu-pilot-compare'),from=make('div'),to=make('div');from.append(make('span',label+' · Current','hmu-bulk-label'),make('span',a,'hmu-pilot-before'));to.append(make('span','Proposed','hmu-bulk-label'),make('strong',b,'hmu-pilot-after'+(key==='status'&&b==='cancelled'?' hmu-status-cancelled':'')));line.append(from,make('span','→','hmu-bulk-arrow'),to);row.append(line);}
+      const check=make('div','Checking timetable…','hmu-pilot-preflight');row.append(check);checks.push({check,op});list.append(row);
+     }
+     review.append(list);const state=make('div','Checking all sessions…','hmu-create-note');state.setAttribute('role','status');review.append(state);
+     const actions=make('div',undefined,'hmu-compact-actions');const save=button(action==='edit'?'Confirm '+changes.length+' updates':action==='cancel'?'Confirm '+changes.length+' cancellations':'Confirm '+changes.length+' restorations',()=>{pilotBatchFocus=null;void apply(changes.map(x=>x.op),changes.map(x=>`Before: ${managementDescribe(x.before)} · ${x.before.status}\nAfter: ${managementDescribe(x.after)} · ${x.after.status}`).join('\n\n'),review);},true);save.setAttribute('data-hmu-disabled','');save.disabled=true;
+     actions.append(save,button('Discard',()=>{pilotBatchFocus=null;task=null;panel.replaceChildren(make('div','Batch discarded. Nothing saved.','hmu-create-note'));}));review.append(make('div','One confirmed transaction. Approved affected students may be notified. Room capacity, lecturer availability and suitability require manual verification.','hmu-create-note'),actions,status);
+     if(overlaps.length){state.textContent='The proposed sessions overlap with each other: '+overlaps.join('; ')+'. Revise the batch before confirming.';state.dataset.error='true';for(const {check} of checks)check.textContent='Batch overlap — revise proposal.';return;}
+     const activeReview=()=>current()&&review.isConnected&&review.contains(state);
+     void (async()=>{try{let clear=true;for(const {check,op} of checks){if(!activeReview())return;const p=await rpc('hmu_tt_publication_preview_v3313',{p_revision:info.revision,p_generation:info.generation,p_grant_id:info.grant_id,p_week:wk,p_item:op});if(!activeReview())return;if(!p||p.version!==2||p.id!==op.id||p.college!==col||p.stage!==st||typeof p.clear!=='boolean'||typeof p.audience_ok!=='boolean'||!Number.isSafeInteger(p.conflict_count)||p.conflict_count<0||p.clear!==(p.audience_ok&&p.conflict_count===0)||!Array.isArray(p.conflicts))throw Error('Unexpected preview response.');if(p.clear){check.dataset.state='ok';check.textContent='Recorded checks passed.';}else{clear=false;check.dataset.state='blocked';check.textContent=p.audience_ok?`${p.conflict_count} recorded conflict(s).`:'Test audience approval required.';for(const c of p.conflicts.slice(0,6))check.append(make('div',`${c.title||'Untitled'} · Stage ${c.stage} · ${c.start_time||'?'}–${c.end_time||'?'} · ${c.location||'Unknown'}`,'hmu-override-description'));}}
+      if(!activeReview())return;state.textContent=clear?'All preview checks passed. Final checks run together on confirmation.':'Batch blocked. Revise the proposal in chat or discard. Use single-session workflow for alternatives and any eligible override.';state.dataset.error=String(!clear);if(clear){save.removeAttribute('data-hmu-disabled');save.disabled=busyWrite;}
+     }catch(e){if(activeReview()){state.textContent='Preview unavailable: '+String(e.message||'Request failed').slice(0,250)+'. Nothing saved. Start a fresh batch.';state.dataset.error='true';}}})();
+    }catch(e){pilotBatchFocus=null;review.append(make('div',String(e.message||'Invalid batch')+' Nothing saved.','hmu-create-note'));}return;
+   }
+
    if(publishMode&&task){
     const selected=task.id?pub.items.filter(r=>r.id===task.id):pub.items.filter(r=>pilotTitleKey(r.title)===pilotTitleKey(task.title));
     if(selected.length!==1){panel.append(make('div',selected.length?'More than one eligible TEST session matches. Choose the exact session below. Nothing saved.':'No matching eligible TEST publication in this week. Check its title and selected week. Nothing saved.','hmu-create-note'));task=null;}
@@ -8990,6 +9032,8 @@ assistantChatHistory=[];assistantTaskMemory=null;assistantConversationState=null
  $('assistantChatSend').onclick=async()=>{
   if(!alive()||busyWrite||importBusy||$('assistantChat').hidden)return;
   const managementRaw=$('assistantChatText').value.trim();
+  if(!sharedPreviewChat&&isSuper()&&college.value==='medicine'&&Number(stage.value)===1&&managementRaw.length<=500&&pilotBatchIntent(managementRaw)){await pilotBatchAsk(managementRaw);return;}
+  pilotBatchFocus=null;
   const deletion=managementRaw.length<=500?pilotDeletionRequest(managementRaw):null;
   if(deletion&&isSuper()&&college.value==='medicine'&&Number(stage.value)===1){await pilotDeleteAsk(managementRaw,deletion);return;}
   const contextualStage=!sharedPreviewChat&&isSuper()&&college.value==='medicine'&&Number(stage.value)===1;
