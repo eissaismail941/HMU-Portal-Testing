@@ -200,6 +200,14 @@ html,body,#integrated-error{background:#f4f7fb}
 .comm-member-skeleton .comm-member:nth-child(3n) .comm-sk-name{width:64%}
 @keyframes comm-member-shimmer{to{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){.comm-sk:after{animation:none;display:none}}
+</style>
+<style id="hmu-request-loading-v1">
+@keyframes hmuDataShimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+.boot-shell .boot-line,.boot-shell .boot-search,.boot-shell .boot-item i,.boot-shell .boot-item b,.boot-shell .boot-item em,.comm-msg-sk i,.comm-msg-sk b,.comm-msg-sk em,.comm-msg-sk-date{background:linear-gradient(105deg,#e9eef4 25%,#f7f9fc 49%,#e9eef4 73%);background-size:240% 100%;animation:hmuDataShimmer 1.45s linear infinite}
+.comm-msg-sk{pointer-events:none;min-height:76px;display:flex;align-items:flex-end;gap:9px;max-width:100%;margin:2px 0}
+.comm-msg-sk.right{justify-content:flex-end}.comm-msg-sk i{width:32px;height:32px;border-radius:50%;flex:none}.comm-msg-sk .bubble{width:min(250px,68%);min-width:0;display:grid;gap:10px;padding:14px 15px;border-color:#e8edf3;box-shadow:none;background:#fff}.comm-msg-sk.right .bubble{background:#edf4ff;border-color:#e4edfb;width:min(205px,60%)}
+.comm-msg-sk b,.comm-msg-sk em{display:block;height:10px;border-radius:7px}.comm-msg-sk b{width:78%}.comm-msg-sk em{width:46%;height:8px}.comm-msg-sk .sk-time{justify-self:end;width:34px;height:7px}.comm-msg-sk-date{width:90px;height:12px;margin:2px auto 10px;border-radius:8px}
+@media(prefers-reduced-motion:reduce){.boot-shell .boot-line,.boot-shell .boot-search,.boot-shell .boot-item i,.boot-shell .boot-item b,.boot-shell .boot-item em,.comm-msg-sk i,.comm-msg-sk b,.comm-msg-sk em,.comm-msg-sk-date{animation:none;background:#e9eef4}}
 </style><script>
 'use strict';
 const $=id=>document.getElementById(id), svg=n=>`<svg aria-hidden="true"><use href="#${n}"/></svg>`, esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -342,8 +350,10 @@ window.addEventListener('popstate',e=>{
         if(active!==target.channel){const c=conversations().find(c=>c.channel_id===target.channel);if(c.stage!=null)stage=c.stage;void openChannel(c.channel_id,false);}
     }else if(active){closeChat();sidebar();}
 });
-function closeChat(){annChatClearState();saveView(null);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=null;rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;$('layout').classList.remove('inchat');clearDraft();render()}
-function render(bottom=false){let c=channel();$('blank').hidden=!!c;$('chathead').hidden=!c;$('scroll').hidden=!c;$('composer').hidden=!c||!c.can_publish;$('readonly').hidden=!c||c.can_publish;$('pinned').hidden=true;if(!c){$('commChatActions').hidden=true;return;}$('chatIcon').innerHTML=icon(c);$('chatName').textContent=title(c);commPaintHeader(c);$('recipientNote').textContent='To: '+desc(c);$('attachBtn').hidden=isDM(c.channel_id);$('commReadonly').textContent=isDM(c.channel_id)?'Private academic message · Replies disabled':'Official channel · Read only';$('message').placeholder=isDM(c.channel_id)?'Write a private message…':'Write an announcement…';let filtered=rows.filter(m=>!query||m.body.toLowerCase().includes(query)), out=older&&!query?'<button class="older" id="olderBtn">Load earlier messages</button>':'';let d='';for(const m of filtered){let next=day(m.created_at);if(next!==d){out+=`<div class="date">${esc(next)}</div>`;d=next}out+=`<article class="msg ${m.is_mine?'mine':''}" id="m-${esc(m.message_id)}">${m.is_mine?'':commSenderAvatar(m)}${m.is_mine?messageButton(m):''}<div class="bubble ${isPhoto(m.attachment)?'photo-bubble':''}" data-bubble="${esc(m.message_id)}">${m.is_mine?'':commSenderName(m,c)}${isPhoto(m.attachment)?attachmentCard(m.attachment)+(m.body===m.attachment.file_name?'':`<div class="text">${esc(m.body)}</div>`):`<div class="text">${esc(m.body)}</div>${attachmentCard(m.attachment)}`}<div class="meta">${m.is_pinned?svg('pin'):''}${m.edited_at?'Edited · ':''}${esc(time(m.created_at))}${m.is_mine?svg('check'):''}</div></div>${m.is_mine?'':messageButton(m)}</article>`}if(!filtered.length)out+=`<div class="empty" style="min-height:220px"><div><div class="empty-icon">${svg('chat')}</div><strong>${loading?'Loading messages…':query?'No matching messages':isDM(c.channel_id)?'No private messages yet':'No announcements loaded'}</strong><p>${loading?'Connecting to HMU':query?'Try another search.':isDM(c.channel_id)?'Only this administrator and student can access this conversation.':'New official announcements will appear here.'}</p></div></div>`;$('stream').innerHTML=out;bindMessageActions();bindAttachments();let p=rows.filter(m=>m.is_pinned).at(-1);if(p&&!query){$('pinned').hidden=false;$('pinText').textContent=p.body;$('pinned').onclick=()=>$('m-'+p.message_id)?.scrollIntoView({block:'center',behavior:'smooth'})}if($('olderBtn'))$('olderBtn').onclick=()=>load(true);if(bottom)requestAnimationFrame(()=>{$('scroll').scrollTop=$('scroll').scrollHeight});updateComposer()}
+let messageReady=false,messageLoadError=false;
+function closeChat(){messageReady=false;messageLoadError=false;annChatClearState();saveView(null);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=null;rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;$('layout').classList.remove('inchat');clearDraft();render()}
+function commMessageSkeleton(){return '<div role="status" aria-label="Loading messages" class="comm-message-skeleton"><div aria-hidden="true" class="comm-msg-sk-date"></div>'+[false,true,false,true].map(right=>'<div aria-hidden="true" class="comm-msg-sk'+(right?' right':'')+'">'+(right?'':'<i></i>')+'<div class="bubble"><b></b><em></em><em class="sk-time"></em></div></div>').join('')+'</div>';}
+function render(bottom=false){let c=channel();$('blank').hidden=!!c;$('chathead').hidden=!c;$('scroll').hidden=!c;$('composer').hidden=!c||!c.can_publish;$('readonly').hidden=!c||c.can_publish;$('pinned').hidden=true;if(!c){$('commChatActions').hidden=true;return;}$('chatIcon').innerHTML=icon(c);$('chatName').textContent=title(c);commPaintHeader(c);$('recipientNote').textContent='To: '+desc(c);$('attachBtn').hidden=isDM(c.channel_id);$('commReadonly').textContent=isDM(c.channel_id)?'Private academic message · Replies disabled':'Official channel · Read only';$('message').placeholder=isDM(c.channel_id)?'Write a private message…':'Write an announcement…';let filtered=rows.filter(m=>!query||m.body.toLowerCase().includes(query)), out=older&&!query?'<button class="older" id="olderBtn">Load earlier messages</button>':'';let d='';for(const m of filtered){let next=day(m.created_at);if(next!==d){out+=`<div class="date">${esc(next)}</div>`;d=next}out+=`<article class="msg ${m.is_mine?'mine':''}" id="m-${esc(m.message_id)}">${m.is_mine?'':commSenderAvatar(m)}${m.is_mine?messageButton(m):''}<div class="bubble ${isPhoto(m.attachment)?'photo-bubble':''}" data-bubble="${esc(m.message_id)}">${m.is_mine?'':commSenderName(m,c)}${isPhoto(m.attachment)?attachmentCard(m.attachment)+(m.body===m.attachment.file_name?'':`<div class="text">${esc(m.body)}</div>`):`<div class="text">${esc(m.body)}</div>${attachmentCard(m.attachment)}`}<div class="meta">${m.is_pinned?svg('pin'):''}${m.edited_at?'Edited · ':''}${esc(time(m.created_at))}${m.is_mine?svg('check'):''}</div></div>${m.is_mine?'':messageButton(m)}</article>`}if(loading&&!messageReady)out=commMessageSkeleton();else if(messageLoadError&&!messageReady)out='<div class="empty"><div><strong>Messages unavailable</strong><p>Check your connection and try again.</p><button type="button" class="older" id="commRetryMessages">Try again</button></div></div>';else if(!filtered.length)out+=`<div class="empty" style="min-height:220px"><div><div class="empty-icon">${svg('chat')}</div><strong>${query?'No matching messages':isDM(c.channel_id)?'No private messages yet':'No announcements loaded'}</strong><p>${query?'Try another search.':isDM(c.channel_id)?'Only this administrator and student can access this conversation.':'New official announcements will appear here.'}</p></div></div>`;$('stream').setAttribute('aria-busy',String(loading&&!messageReady));$('stream').innerHTML=out;if($('commRetryMessages'))$('commRetryMessages').onclick=()=>load();bindMessageActions();bindAttachments();let p=rows.filter(m=>m.is_pinned).at(-1);if(p&&!query){$('pinned').hidden=false;$('pinText').textContent=p.body;$('pinned').onclick=()=>$('m-'+p.message_id)?.scrollIntoView({block:'center',behavior:'smooth'})}if($('olderBtn'))$('olderBtn').onclick=()=>load(true);if(bottom)requestAnimationFrame(()=>{$('scroll').scrollTop=$('scroll').scrollHeight});updateComposer()}
 // Phase 5.1A.3: navigate through the authorized message list only.
 async function focusNotificationMessage(id,c,g){
  const current=()=>generation===g&&active===c&&!!session;
@@ -361,13 +371,13 @@ async function focusNotificationMessage(id,c,g){
  target.classList.add('hmu-notification-focus');
  setTimeout(()=>target.classList.remove('hmu-notification-focus'),reducedMotion?2000:2600);
 }
-async function openChannel(id,recordHistory=true,focusId=null){if(busy||!conversations().some(c=>c.channel_id===id))return;if(recordHistory)annChatHistory(id);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;const g=generation;active=id;saveView(id);if(channel()?.scope==='group')void commLoadCount(id);rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;clearDraft();$('layout').classList.add('inchat');sidebar();await load();if(active===id&&generation===g){if(focusId){clearTimeout(readTimer);await focusNotificationMessage(focusId,id,g);}if(active===id&&generation===g){startLive();queueRead();}}}
+async function openChannel(id,recordHistory=true,focusId=null){if(busy||!conversations().some(c=>c.channel_id===id))return;if(recordHistory)annChatHistory(id);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;const g=generation;active=id;messageReady=false;messageLoadError=false;saveView(id);if(channel()?.scope==='group')void commLoadCount(id);rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;clearDraft();$('layout').classList.add('inchat');sidebar();await load();if(active===id&&generation===g){if(focusId){clearTimeout(readTimer);await focusNotificationMessage(focusId,id,g);}if(active===id&&generation===g){startLive();queueRead();}}}
 async function load(previous=false,automatic=false){
     if(!active||loading)return false;
     const g=generation,c=active,before=previous?rows[0]?.message_id:null;
     const sc=$('scroll'),oldHeight=sc.scrollHeight,oldTop=sc.scrollTop;
     const nearBottom=oldHeight-oldTop-sc.clientHeight<90;
-    loading=true;if(!rows.length)render();
+    loading=true;if(!messageReady){messageLoadError=false;render();}
     try{
         let d=await commLoadMessages(c,before??null);
         if(g!==generation)return false;
@@ -391,14 +401,14 @@ async function load(previous=false,automatic=false){
         }
         nextRows=isDM(c)?nextRows:await hydrateAttachments(c,nextRows,prior);
         if(g!==generation||active!==c)return false;
-        rows=nextRows;
+        rows=nextRows;messageReady=true;messageLoadError=false;
         if(preview&&!rows.some(m=>m.attachment?.attachment_id===preview.attachmentId))closeAttachmentPreview();
         loading=false;
         const changed=JSON.stringify(prior)!==JSON.stringify(rows);
         if(changed||!prior.length||previous||!automatic){render(!previous&&(!automatic||nearBottom));if(previous)sc.scrollTop=oldTop+sc.scrollHeight-oldHeight;else if(automatic&&!nearBottom)sc.scrollTop=oldTop;}
         if(!previous){queueRead();if(changed||!automatic)queueSummaries();}
         return true;
-    }catch(e){if(g===generation){loading=false;if(isDM(c)&&/access denied|not authorized/i.test(e.message)){closeChat();sidebar();void dmRefresh(false,true);toast('Private conversation access changed');}else{render();if(!automatic)toast(e.message);}}return false;}
+    }catch(e){if(g===generation){loading=false;if(isDM(c)&&/access denied|not authorized/i.test(e.message)){closeChat();sidebar();void dmRefresh(false,true);toast('Private conversation access changed');}else{if(!messageReady)messageLoadError=true;render();if(!automatic)toast(e.message);}}return false;}
     finally{if(g===generation)loading=false;}
 }
 function updateComposer(){$('sendBtn').disabled=busy||!channel()?.can_publish||(!draft&&!$('message').value.trim());$('attachBtn').disabled=busy||!channel()?.can_publish;$('fileInput').disabled=busy;$('message').disabled=busy;$('backBtn').disabled=busy;$('roleBtn').disabled=busy;$('manageBtn').disabled=busy||managing;$('infoBtn').disabled=busy;$('commChatActions').disabled=busy||commHideBusy}
@@ -422,15 +432,18 @@ function resetSession(){membershipRefreshFlight=null;stopSummaries();stopLive();
 async function enterSession(restoring=false){
     // Fetch both authorized datasets together; never expose an unsorted initial list.
     stopSummaries();const owner=session,epoch=summaryEpoch,t=await token();
-    const [ch,data]=await Promise.all([api('/rest/v1/rpc/hmu_ann_pilot_channels',{},t),api('/rest/v1/rpc/hmu_ann_pilot_channel_summaries',{},t)]);
+    const [ch,data,privateResult]=await Promise.all([api('/rest/v1/rpc/hmu_ann_pilot_channels',{},t),api('/rest/v1/rpc/hmu_ann_pilot_channel_summaries',{},t),api('/rest/v1/rpc/hmu_comm_private_inbox',{p_limit:100,p_offset:0},t).then(data=>({data}),error=>({error}))]);
     if(session!==owner||epoch!==summaryEpoch||parent.__hmuAnnouncementsBridge.identity(window).id!==owner.user.id)throw Error('Portal session changed. Try again.');
     if(!Array.isArray(ch)||!ch.length)throw Error('This account is not approved for announcements.');
     if(!Array.isArray(data))throw Error('Could not load announcement previews. Try again.');
     all=ch;acceptSummaries(data);
+    // Complete the initial unified list before showing it. A failed private request is explicit, not an empty inbox.
+    dmUnavailable=!Array.isArray(privateResult.data);
+    if(!dmUnavailable){dmApply(privateResult.data);dmOffset=privateResult.data.length;dmMore=dmOffset>=100;dmLastFetch=Date.now();}
     const stages=all.map(c=>c.stage).filter(x=>x!==null);stage=stages.includes(2)?2:stages[0]||2;applyIdentity();
     const params=new URLSearchParams(location.search),requested=params.get('channel'),message=params.get('message');const explicit=typeof message==='string'&&/^[1-9][0-9]{0,18}$/.test(message)&&all.some(c=>c.channel_id===requested);const chatState=history.state?.[ANN_CHAT_STATE];const previous=restoring?(explicit?requested:((chatState?.owner===session.user.id?chatState.channel:null)||requested||savedView())):null,permitted=all.find(c=>c.channel_id===previous);if(permitted?.stage!=null)stage=permitted.stage;
     sidebar();render(); // Complete and sort the list while the app is still hidden.
-    $('login').hidden=true;$('appRoot').hidden=false;$('bootRoot').hidden=true;planSummaries();void dmRefresh();
+    $('login').hidden=true;$('appRoot').hidden=false;$('bootRoot').hidden=true;planSummaries();
     if(explicit){params.delete('message');history.replaceState(history.state,'',location.pathname+(params.toString()?'?'+params.toString():'')+location.hash);}if(permitted)openChannel(permitted.channel_id,true,explicit?message:null);else if(restoring){annChatClearState();saveView(null);}
 }
 $('roleBtn').onclick=null;$('channelSearch').oninput=sidebar;$('backBtn').onclick=annChatBack;$('searchBtn').onclick=()=>{$('chatSearch').hidden=!$('chatSearch').hidden;if(!$('chatSearch').hidden)$('msgSearch').focus();else{query='';$('msgSearch').value='';render()}};$('closeSearch').onclick=()=>{$('chatSearch').hidden=true;query='';$('msgSearch').value='';render()};$('msgSearch').oninput=e=>{query=e.target.value.toLowerCase().trim();render()};$('infoBtn').onclick=()=>refreshChannels();$('message').oninput=()=>{let m=$('message');m.style.height='auto';m.style.height=Math.min(m.scrollHeight,120)+'px';updateComposer()};$('message').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}};$('sendBtn').onclick=send;
