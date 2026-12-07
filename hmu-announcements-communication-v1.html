@@ -382,7 +382,7 @@ async function send(){
     }catch(e){toast('Send not confirmed: '+e.message+' — retry the same draft.');}
     finally{busy=false;updateComposer();sidebar();drawDraft();}
 }
-function resetSession(){stopSummaries();stopLive();if($('modal').open)$('modal').close();$('manageBtn').hidden=true;session=null;remember=false;refreshing=null;all=[];dmReset();closeChat();showLogin();}
+function resetSession(){membershipRefreshFlight=null;stopSummaries();stopLive();if($('modal').open)$('modal').close();$('manageBtn').hidden=true;session=null;remember=false;refreshing=null;all=[];dmReset();closeChat();showLogin();}
 async function enterSession(restoring=false){
     // Fetch both authorized datasets together; never expose an unsorted initial list.
     stopSummaries();const owner=session,epoch=summaryEpoch,t=await token();
@@ -452,10 +452,34 @@ function editPermissions(a){
         finally{savingPermissions=false;}
     };
 }
+let membershipRefreshFlight=null;
+function applyAuthorizedChannels(ch){
+ if(!Array.isArray(ch))throw Error('Unexpected channel response');
+ const previous=active;all=ch;applyIdentity();
+ const stages=[...new Set(all.map(c=>c.stage).filter(x=>x!==null))].sort((a,b)=>a-b);
+ if(stages.length&&!stages.includes(stage))stage=stages[0];
+ if(!all.length){resetSession();$('integrated-error-text').textContent='This account has no active announcement access.';return false;}
+ if(previous&&!channel()){
+  if($('modal').open)$('modal').close();
+  closeChat();sidebar();toast('Channel access changed');
+  ensureSummaryRealtime();return false;
+ }
+ if(active&&!channel().can_publish&&draft)clearDraft();
+ sidebar();updateComposer();ensureSummaryRealtime();return true;
+}
 async function refreshChannels(){
-    if(!session||busy)return;
-    const who=session.user.id, g=generation;
-    try{const ch=await rpc('hmu_ann_pilot_channels');if(session?.user.id!==who||g!==generation)return;if(!Array.isArray(ch))throw Error('Unexpected channel response');all=ch;applyIdentity();if(!all.length){resetSession();$('integrated-error-text').textContent='This account has no active announcement access.';return;}if(active&&!channel()){closeChat();toast('Channel access changed');}else if(active){if(!channel().can_publish)clearDraft();if(loading){generation++;loading=false;}await load();}sidebar();render();queueSummaries();ensureSummaryRealtime();}catch(e){if(session?.user.id===who)toast(e.message);}
+ if(!session||busy||membershipRefreshFlight)return;
+ const ticket={},who=session.user.id,g=generation;membershipRefreshFlight=ticket;
+ try{const ch=await rpc('hmu_ann_pilot_channels');
+ if(session?.user.id!==who||g!==generation)return;
+ if(applyAuthorizedChannels(ch)&&active&&!loading)await load(false,true);
+ if(session?.user.id===who)queueSummaries();
+ }catch(e){if(session?.user.id===who)toast(e.message);}
+ finally{if(membershipRefreshFlight===ticket)membershipRefreshFlight=null;}
+}
+function authorizedChannelSetChanged(data){
+ const next=new Set(data.map(x=>x?.channel_id).filter(x=>typeof x==='string'));
+ return next.size!==all.length||all.some(c=>!next.has(c.channel_id));
 }
 $('manageBtn').onclick=managePermissions;
 $('modal').addEventListener('cancel',e=>{if(savingPermissions||messageSaving)e.preventDefault();});
@@ -541,7 +565,7 @@ function periodic(e){
     liveTimer=setTimeout(async()=>{
         if(e!==liveEpoch||!liveEligible())return;
         if(!busy&&!loading&&!savingPermissions){
-            try{const c=active, ch=await rpc('hmu_ann_pilot_channels');if(e!==liveEpoch||active!==c)return;if(!Array.isArray(ch))throw Error('Unexpected channel response');all=ch;applyIdentity();if(!channel()){closeChat();sidebar();toast('Channel access changed');return;}if(!channel().can_publish)clearDraft();sidebar();updateComposer();ensureSummaryRealtime();scheduleSync(e,0);}catch{scheduleSync(e,1000);}
+            try{const c=active, ch=await rpc('hmu_ann_pilot_channels');if(e!==liveEpoch||active!==c)return;if(!Array.isArray(ch))throw Error('Unexpected channel response');if(!applyAuthorizedChannels(ch))return;scheduleSync(e,0);}catch{scheduleSync(e,1000);}
         }
         if(e!==liveEpoch)return;
         if(!liveClient&&!summaryRealtimeTopics().length){startLive();scheduleSync(liveEpoch,0);return;}
@@ -711,7 +735,7 @@ function stopSummaries(){stopSummaryRealtime();summaryEpoch++;clearTimeout(summa
 function planSummaries(){clearTimeout(summaryTimer);if(!summaryEligible())return;ensureSummaryRealtime();const e=summaryEpoch;summaryTimer=setTimeout(()=>{if(e!==summaryEpoch)return;queueSummaries(0);void dmRefresh();planSummaries();},25000+Math.random()*10000);}
 function queueSummaries(delay=180){if(!summaryEligible())return;if(summaryFlight){summaryPending=true;return;}if(summaryWake!==null)return;const e=summaryEpoch;summaryWake=setTimeout(()=>{summaryWake=null;if(e===summaryEpoch)fetchSummaries(e);},delay);}
 function acceptSummaries(data){const next=new Map();for(const a of data){if(!a||typeof a.channel_id!=='string'||!all.some(c=>c.channel_id===a.channel_id))continue;const local=readConfirmed.get(a.channel_id)||0,remote=idNumber(a.last_read_id);readConfirmed.set(a.channel_id,Math.max(local,remote));if(local>remote&&idNumber(a.latest_message_id)<=local){a.unread_count=0;a.last_read_id=local;}next.set(a.channel_id,a);}summaries=next;}
-async function fetchSummaries(e){if(e!==summaryEpoch||!summaryEligible())return;if(summaryFlight){summaryPending=true;return;}summaryFlight=true;try{const data=await rpc('hmu_ann_pilot_channel_summaries');if(e!==summaryEpoch||!session||!Array.isArray(data))return;acceptSummaries(data);paintSummaries();clearReadPhoneNotifications();}catch{/* Keep last successful summaries; retry on next foreground tick. */}finally{if(e===summaryEpoch){summaryFlight=false;if(summaryPending){summaryPending=false;queueSummaries();}}}}
+async function fetchSummaries(e){if(e!==summaryEpoch||!summaryEligible())return;if(summaryFlight){summaryPending=true;return;}summaryFlight=true;try{const data=await rpc('hmu_ann_pilot_channel_summaries');if(e!==summaryEpoch||!session||!Array.isArray(data))return;if(authorizedChannelSetChanged(data)){void refreshChannels();return;}acceptSummaries(data);paintSummaries();clearReadPhoneNotifications();}catch{/* Keep last successful summaries; retry on next foreground tick. */}finally{if(e===summaryEpoch){summaryFlight=false;if(summaryPending){summaryPending=false;queueSummaries();}}}}
 function notifyChatRead(channel,seen,phase){
     try{if(parent!==window&&session?.user?.id)parent.__hmuAnnouncementsBridge.chatRead?.(window,session.user.id,channel,seen,phase);}catch{}
 }
