@@ -350,8 +350,8 @@ window.addEventListener('popstate',e=>{
         if(active!==target.channel){const c=conversations().find(c=>c.channel_id===target.channel);if(c.stage!=null)stage=c.stage;void openChannel(c.channel_id,false);}
     }else if(active){closeChat();sidebar();}
 });
-let messageReady=false,messageLoadError=false;
-function closeChat(){messageReady=false;messageLoadError=false;annChatClearState();saveView(null);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=null;rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;$('layout').classList.remove('inchat');clearDraft();render()}
+let messageReady=false,messageLoadError=false,dmRenderedRevision=null;
+function closeChat(){dmRenderedRevision=null;messageReady=false;messageLoadError=false;annChatClearState();saveView(null);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;active=null;rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;$('layout').classList.remove('inchat');clearDraft();render()}
 function commMessageSkeleton(){return '<div role="status" aria-label="Loading messages" class="comm-message-skeleton"><div aria-hidden="true" class="comm-msg-sk-date"></div>'+[false,true,false,true].map(right=>'<div aria-hidden="true" class="comm-msg-sk'+(right?' right':'')+'">'+(right?'':'<i></i>')+'<div class="bubble"><b></b><em></em><em class="sk-time"></em></div></div>').join('')+'</div>';}
 function render(bottom=false){let c=channel();$('blank').hidden=!!c;$('chathead').hidden=!c;$('scroll').hidden=!c;$('composer').hidden=!c||!c.can_publish;$('readonly').hidden=!c||c.can_publish;$('pinned').hidden=true;if(!c){$('commChatActions').hidden=true;return;}$('chatIcon').innerHTML=icon(c);$('chatName').textContent=title(c);commPaintHeader(c);$('recipientNote').textContent='To: '+desc(c);$('attachBtn').hidden=isDM(c.channel_id);$('commReadonly').textContent=isDM(c.channel_id)?'Private academic message · Replies disabled':'Official channel · Read only';$('message').placeholder=isDM(c.channel_id)?'Write a private message…':'Write an announcement…';let filtered=rows.filter(m=>!query||m.body.toLowerCase().includes(query)), out=older&&!query?'<button class="older" id="olderBtn">Load earlier messages</button>':'';let d='';for(const m of filtered){let next=day(m.created_at);if(next!==d){out+=`<div class="date">${esc(next)}</div>`;d=next}out+=`<article class="msg ${m.is_mine?'mine':''}" id="m-${esc(m.message_id)}">${m.is_mine?'':commSenderAvatar(m)}${m.is_mine?messageButton(m):''}<div class="bubble ${isPhoto(m.attachment)?'photo-bubble':''}" data-bubble="${esc(m.message_id)}">${m.is_mine?'':commSenderName(m,c)}${isPhoto(m.attachment)?attachmentCard(m.attachment)+(m.body===m.attachment.file_name?'':`<div class="text">${esc(m.body)}</div>`):`<div class="text">${esc(m.body)}</div>${attachmentCard(m.attachment)}`}<div class="meta">${m.is_pinned?svg('pin'):''}${m.edited_at?'Edited · ':''}${esc(time(m.created_at))}${m.is_mine?svg('check'):''}</div></div>${m.is_mine?'':messageButton(m)}</article>`}if(loading&&!messageReady)out=commMessageSkeleton();else if(messageLoadError&&!messageReady)out='<div class="empty"><div><strong>Messages unavailable</strong><p>Check your connection and try again.</p><button type="button" class="older" id="commRetryMessages">Try again</button></div></div>';else if(!filtered.length)out+=`<div class="empty" style="min-height:220px"><div><div class="empty-icon">${svg('chat')}</div><strong>${query?'No matching messages':isDM(c.channel_id)?'No private messages yet':'No announcements loaded'}</strong><p>${query?'Try another search.':isDM(c.channel_id)?'Only this administrator and student can access this conversation.':'New official announcements will appear here.'}</p></div></div>`;$('stream').setAttribute('aria-busy',String(loading&&!messageReady));$('stream').innerHTML=out;if($('commRetryMessages'))$('commRetryMessages').onclick=()=>load();bindMessageActions();bindAttachments();let p=rows.filter(m=>m.is_pinned).at(-1);if(p&&!query){$('pinned').hidden=false;$('pinText').textContent=p.body;$('pinned').onclick=()=>$('m-'+p.message_id)?.scrollIntoView({block:'center',behavior:'smooth'})}if($('olderBtn'))$('olderBtn').onclick=()=>load(true);if(bottom)requestAnimationFrame(()=>{$('scroll').scrollTop=$('scroll').scrollHeight});updateComposer()}
 // Phase 5.1A.3: navigate through the authorized message list only.
@@ -371,10 +371,10 @@ async function focusNotificationMessage(id,c,g){
  target.classList.add('hmu-notification-focus');
  setTimeout(()=>target.classList.remove('hmu-notification-focus'),reducedMotion?2000:2600);
 }
-async function openChannel(id,recordHistory=true,focusId=null){if(busy||!conversations().some(c=>c.channel_id===id))return;if(recordHistory)annChatHistory(id);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;const g=generation;active=id;messageReady=false;messageLoadError=false;saveView(id);if(channel()?.scope==='group')void commLoadCount(id);rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;clearDraft();$('layout').classList.add('inchat');sidebar();await load();if(active===id&&generation===g){if(focusId){clearTimeout(readTimer);await focusNotificationMessage(focusId,id,g);}if(active===id&&generation===g){startLive();queueRead();}}}
+async function openChannel(id,recordHistory=true,focusId=null){if(busy||!conversations().some(c=>c.channel_id===id))return;if(recordHistory)annChatHistory(id);closeAttachmentPreview();clearInlinePhotos();stopLive();generation++;const g=generation;active=id;dmRenderedRevision=null;messageReady=false;messageLoadError=false;saveView(id);if(channel()?.scope==='group')void commLoadCount(id);rows=[];older=false;loading=false;query='';$('msgSearch').value='';$('chatSearch').hidden=true;clearDraft();$('layout').classList.add('inchat');sidebar();await load();if(active===id&&generation===g){if(focusId){clearTimeout(readTimer);await focusNotificationMessage(focusId,id,g);}if(active===id&&generation===g){startLive();queueRead();}}}
 async function load(previous=false,automatic=false){
     if(!active||loading)return false;
-    const g=generation,c=active,before=previous?rows[0]?.message_id:null;
+    const g=generation,c=active,before=previous?rows[0]?.message_id:null,requestedRevision=isDM(c)?String(dmSummaries.get(c)?.message_revision??0):null;
     const sc=$('scroll'),oldHeight=sc.scrollHeight,oldTop=sc.scrollTop;
     const nearBottom=oldHeight-oldTop-sc.clientHeight<90;
     loading=true;if(!messageReady){messageLoadError=false;render();}
@@ -401,7 +401,7 @@ async function load(previous=false,automatic=false){
         }
         nextRows=isDM(c)?nextRows:await hydrateAttachments(c,nextRows,prior);
         if(g!==generation||active!==c)return false;
-        rows=nextRows;messageReady=true;messageLoadError=false;
+        rows=nextRows;if(!previous&&isDM(c))dmRenderedRevision=requestedRevision;messageReady=true;messageLoadError=false;
         if(preview&&!rows.some(m=>m.attachment?.attachment_id===preview.attachmentId))closeAttachmentPreview();
         loading=false;
         const changed=JSON.stringify(prior)!==JSON.stringify(rows);
@@ -432,7 +432,7 @@ function resetSession(){membershipRefreshFlight=null;stopSummaries();stopLive();
 async function enterSession(restoring=false){
     // Fetch both authorized datasets together; never expose an unsorted initial list.
     stopSummaries();const owner=session,epoch=summaryEpoch,t=await token();
-    const [ch,data,privateResult]=await Promise.all([api('/rest/v1/rpc/hmu_ann_pilot_channels',{},t),api('/rest/v1/rpc/hmu_ann_pilot_channel_summaries',{},t),api('/rest/v1/rpc/hmu_comm_private_inbox',{p_limit:100,p_offset:0},t).then(data=>({data}),error=>({error}))]);
+    const [ch,data,privateResult]=await Promise.all([api('/rest/v1/rpc/hmu_ann_pilot_channels',{},t),api('/rest/v1/rpc/hmu_ann_pilot_channel_summaries',{},t),api('/rest/v1/rpc/hmu_comm_private_inbox_v3',{p_limit:100,p_offset:0},t).then(data=>({data}),error=>({error}))]);
     if(session!==owner||epoch!==summaryEpoch||parent.__hmuAnnouncementsBridge.identity(window).id!==owner.user.id)throw Error('Portal session changed. Try again.');
     if(!Array.isArray(ch)||!ch.length)throw Error('This account is not approved for announcements.');
     if(!Array.isArray(data))throw Error('Could not load announcement previews. Try again.');
@@ -441,7 +441,7 @@ async function enterSession(restoring=false){
     dmUnavailable=!Array.isArray(privateResult.data);
     if(!dmUnavailable){dmApply(privateResult.data);dmOffset=privateResult.data.length;dmMore=dmOffset>=100;dmLastFetch=Date.now();}
     const stages=all.map(c=>c.stage).filter(x=>x!==null);stage=stages.includes(2)?2:stages[0]||2;applyIdentity();
-    const params=new URLSearchParams(location.search),requested=params.get('channel'),message=params.get('message');const explicit=typeof message==='string'&&/^[1-9][0-9]{0,18}$/.test(message)&&all.some(c=>c.channel_id===requested);const chatState=history.state?.[ANN_CHAT_STATE];const previous=restoring?(explicit?requested:((chatState?.owner===session.user.id?chatState.channel:null)||requested||savedView())):null,permitted=all.find(c=>c.channel_id===previous);if(permitted?.stage!=null)stage=permitted.stage;
+    const params=new URLSearchParams(location.search),requested=params.get('channel'),message=params.get('message');const explicit=typeof message==='string'&&/^[1-9][0-9]{0,18}$/.test(message)&&conversations().some(c=>c.channel_id===requested);const chatState=history.state?.[ANN_CHAT_STATE];const previous=restoring?(explicit?requested:((chatState?.owner===session.user.id?chatState.channel:null)||requested||savedView())):null,permitted=conversations().find(c=>c.channel_id===previous);if(permitted?.stage!=null)stage=permitted.stage;
     sidebar();render(); // Complete and sort the list while the app is still hidden.
     $('login').hidden=true;$('appRoot').hidden=false;$('bootRoot').hidden=true;planSummaries();
     if(explicit){params.delete('message');history.replaceState(history.state,'',location.pathname+(params.toString()?'?'+params.toString():'')+location.hash);}if(permitted)openChannel(permitted.channel_id,true,explicit?message:null);else if(restoring){annChatClearState();saveView(null);}
@@ -536,7 +536,7 @@ $('modal').addEventListener('click',e=>{if(e.target===$('modal')&&!savingPermiss
 
 // Live Pilot 6: real message actions. All mutations are authorized again by Supabase.
 let messageSaving=false;
-function canManageMessage(m){return !!(m&&!isDM(active)&&channel()?.can_publish&&(m.is_mine||isSuper()));}
+function canManageMessage(m){return !!(m&&channel()?.can_publish&&(isDM(active)?m.is_mine:(m.is_mine||isSuper())));}
 function messageButton(m){if(!canManageMessage(m))return '';return `<button class="iconbtn msgmenu" data-message="${esc(m.message_id)}" aria-label="Message actions" title="Message actions">${svg('more')}</button>`;}
 function findMessage(id){return rows.find(m=>String(m.message_id)===String(id));}
 function bindMessageActions(){
@@ -545,7 +545,7 @@ function bindMessageActions(){
 function messageActions(id){
     if(!session||busy||managing||savingPermissions||messageSaving||$('modal').open)return;
     const m=findMessage(id);if(!canManageMessage(m))return;
-    const actions=[['edit','Edit message','edit'],['pin',m.is_pinned?'Unpin message':'Pin message',m.is_pinned?'unpin':'pin'],['copy','Copy text','copy'],['trash','Delete message','delete']];
+    const actions=[['edit','Edit message','edit'],['pin',m.is_pinned?'Unpin message':'Pin message',m.is_pinned?'unpin':'pin'],['copy','Copy text','copy'],['trash','Delete message','delete']].filter(x=>!isDM(active)||!['pin','unpin'].includes(x[2]));
     modalContent(modalTitle('Message')+`<div class="message-preview">${esc(m.body)}</div>`+actions.map(([i,t,a])=>`<button class="action ${a==='delete'?'danger':''}" data-message-action="${a}">${svg(i)}${esc(t)}</button>`).join(''));
     for(const b of $('modalBody').querySelectorAll('[data-message-action]'))b.onclick=async()=>{
         const a=b.dataset.messageAction, latest=findMessage(id);
@@ -566,7 +566,7 @@ function editMessage(id){
 }
 function confirmDelete(id){
     const m=findMessage(id);if(!canManageMessage(m))return;
-    modalContent(modalTitle('Delete announcement?')+'<p>This message will disappear from the conversation for all readers.</p><p id="messageError" class="perm-error" role="alert" hidden></p><button class="primary delete-primary" id="confirmDelete">Delete message</button><button class="quiet" id="cancelDelete">Cancel</button>');
+    modalContent(modalTitle(isDM(active)?'Delete private message?':'Delete announcement?')+'<p>This message will disappear from the conversation for all readers.</p><p id="messageError" class="perm-error" role="alert" hidden></p><button class="primary delete-primary" id="confirmDelete">Delete message</button><button class="quiet" id="cancelDelete">Cancel</button>');
     $('confirmDelete').onclick=()=>manageMessage(id,'delete');$('cancelDelete').onclick=()=>$('modal').close();
 }
 async function manageMessage(id,action,body=null){
@@ -575,11 +575,11 @@ async function manageMessage(id,action,body=null){
     const g=generation,c=active;messageSaving=true;busy=true;updateComposer();sidebar();
     const els=[...$('modalBody').querySelectorAll('button,textarea')],wasDisabled=els.map(el=>el.disabled);els.forEach(el=>el.disabled=true);
     try{
-        const result=await rpc('hmu_ann_pilot_manage_message',{p_message_id:id,p_action:action,p_body:body});
+        const result=isDM(c)?await rpc('hmu_comm_private_manage',{p_thread_id:c.slice(3),p_message_id:id,p_action:action,p_body:body}):await rpc('hmu_ann_pilot_manage_message',{p_message_id:id,p_action:action,p_body:body});
         if(result!==true)throw Error('Change not confirmed by server');
         if($('modal').open)$('modal').close();
         toast(({edit:'Message updated',delete:'Message deleted',pin:'Message pinned',unpin:'Message unpinned'})[action]);
-        if(active===c&&generation===g){if(loading){generation++;loading=false;}await load(false,true);}
+        if(active===c&&generation===g){if(loading){generation++;loading=false;}await load(false,true);if(isDM(c))void dmRefresh(false,true);}
     }catch(e){
         let err=$('messageError');if(!err){err=document.createElement('p');err.id='messageError';err.className='perm-error';err.setAttribute('role','alert');$('modalBody').append(err);}
         err.hidden=false;err.textContent='Change not confirmed: '+e.message;toast('Unable to confirm change');
@@ -800,7 +800,7 @@ function resumeSummaries(){if(summaryEligible()){queueSummaries(0);void dmRefres
 window.addEventListener('message',event=>{
     if(parent===window||event.source!==parent||event.origin!==location.origin||event.data?.type!=='hmu-ann-summary-refresh-v1'||!summaryEligible())return;
     try{if(parent.__hmuAnnouncementsBridge.identity(window).id!==session.user.id)return;}catch{return;}
-    queueSummaries(0);
+    queueSummaries(0);void dmRefresh(false,true);
 });
 document.addEventListener('visibilitychange',resumeSummaries);
 window.addEventListener('offline',pauseSummaries);window.addEventListener('online',resumeSummaries);
@@ -825,21 +825,21 @@ async function dmRefresh(more=false,force=false){
  const v=dmVersion,owner=session.user.id;commHidden.clear();dmFlight=true;
  const current=()=>v===dmVersion&&session?.user.id===owner&&summaryEligible();
  try{
-   const offset=more?dmOffset:0,data=await rpc('hmu_comm_private_inbox',{p_limit:100,p_offset:offset});
+   const offset=more?dmOffset:0,data=await rpc('hmu_comm_private_inbox_v3',{p_limit:100,p_offset:offset});
    if(!current()||!Array.isArray(data))return;
    // Refresh any previously loaded pages, bounded by the number explicitly requested.
    const previousCount=dmOffset;let combined=data;let end=data.length<100;
-   if(!more){for(let i=100;i<previousCount&&!end;i+=100){const page=await rpc('hmu_comm_private_inbox',{p_limit:100,p_offset:i});if(!current()||!Array.isArray(page))return;combined=combined.concat(page);end=page.length<100;}}
+   if(!more){for(let i=100;i<previousCount&&!end;i+=100){const page=await rpc('hmu_comm_private_inbox_v3',{p_limit:100,p_offset:i});if(!current()||!Array.isArray(page))return;combined=combined.concat(page);end=page.length<100;}}
    const wasUnavailable=dmUnavailable;dmUnavailable=false;const old=JSON.stringify([dmChannels,[...dmSummaries]]);dmApply(combined,more);dmOffset=more?offset+data.length:combined.length;dmMore=!end;dmLastFetch=Date.now();
    if(isDM(active)&&!channel()&&!busy){closeChat();toast('Private conversation access changed');}
-   if(old!==JSON.stringify([dmChannels,[...dmSummaries]])||more||wasUnavailable)sidebar();
-   if(isDM(active)&&channel()&&!busy&&!loading&&idNumber(dmSummaries.get(active)?.latest_message_id)>idNumber(rows.at(-1)?.message_id))void load(false,true);
+   if(old!==JSON.stringify([dmChannels,[...dmSummaries]])||more||wasUnavailable){sidebar();try{parent.__hmuAnnouncementsBridge.inboxChanged?.(window,owner);}catch{}}
+   if(isDM(active)&&channel()&&!busy&&!loading){const now=dmSummaries.get(active);if(idNumber(now?.latest_message_id)!==idNumber(rows.at(-1)?.message_id)||String(now?.message_revision??0)!==dmRenderedRevision)void load(false,true);}
  }catch(e){if(current()){if(more)toast('Could not load more conversations. Try again.');if(!dmUnavailable){dmUnavailable=true;sidebar();}}/* Existing channels stay available. */}
  finally{if(v===dmVersion){dmFlight=false;if(dmQueued){dmQueued=false;void dmRefresh(false,true);}}}
 }
 function dmListFooter(sc){if(dmUnavailable){const b=document.createElement('button');b.type='button';b.className='comm-more';b.textContent='Private messages unavailable · Retry';b.onclick=()=>void dmRefresh(false,true);sc.append(b);}if(!dmMore)return;const b=document.createElement('button');b.type='button';b.className='comm-more';b.textContent='Load more private conversations';b.onclick=()=>void dmRefresh(true,true);sc.append(b);}
 async function commLoadMessages(id,before){return isDM(id)?rpc('hmu_comm_private_messages_v2',{p_thread_id:id.slice(3),p_before_id:before,p_limit:30}):rpc('hmu_comm_channel_messages_v2',{p_channel_id:id,p_before_id:before,p_limit:30});}
-async function dmMarkRead(id,seen){if(seen<=Math.max(dmReadLocal.get(id)||0,idNumber(dmSummaries.get(id)?.last_read_id))||dmReadFlight.has(id))return;const v=dmVersion;dmReadFlight.add(id);try{const ok=await rpc('hmu_comm_private_read',{p_thread_id:id.slice(3),p_seen_message_id:seen});if(v!==dmVersion||ok!==true)return;dmReadLocal.set(id,seen);const a=dmSummaries.get(id);if(a&&idNumber(a.latest_message_id)<=seen){dmSummaries.set(id,{...a,unread_count:0,last_read_id:seen});paintSummaries();}}catch{}finally{if(v===dmVersion)dmReadFlight.delete(id);}}
+async function dmMarkRead(id,seen){if(seen<=Math.max(dmReadLocal.get(id)||0,idNumber(dmSummaries.get(id)?.last_read_id))||dmReadFlight.has(id))return;const v=dmVersion;dmReadFlight.add(id);try{const ok=await rpc('hmu_comm_private_read',{p_thread_id:id.slice(3),p_seen_message_id:seen});if(v!==dmVersion||ok!==true)return;dmReadLocal.set(id,seen);try{parent.__hmuAnnouncementsBridge.inboxChanged?.(window,session.user.id);}catch{}const a=dmSummaries.get(id);if(a&&idNumber(a.latest_message_id)<=seen){dmSummaries.set(id,{...a,unread_count:0,last_read_id:seen});paintSummaries();}}catch{}finally{if(v===dmVersion)dmReadFlight.delete(id);}}
 function commPaintHeader(c){$('commChatActions').hidden=!isDM(c.channel_id);$('commChatActions').disabled=busy||commHideBusy;const b=$('commGroupHeader'),a=$('chatIcon'),group=c.scope==='group',profile=isDM(c.channel_id)&&c.can_publish===true,enabled=group||profile;b.disabled=!enabled;a.disabled=!enabled;const n=commCounts.get(c.channel_id);$('chatDesc').textContent=group?(Number.isInteger(n)?n+' member'+(n===1?'':'s')+' · View members':'View group members'):profile?'Student · View profile':desc(c);const label=group?'View members of '+c.title:profile?'View student profile of '+c.title:c.title;b.setAttribute('aria-label',label);a.setAttribute('aria-label',label+' (avatar)');a.title=enabled?label:'';}
 
 async function commLoadCount(id){const v=dmVersion;try{const n=await rpc('hmu_comm_group_count',{p_channel_id:id});if(v!==dmVersion||!session||!Number.isInteger(n)||n<0)return;commCounts.set(id,n);if(active===id&&channel())commPaintHeader(channel());}catch{if(v===dmVersion&&active===id){commCounts.delete(id);if(channel())commPaintHeader(channel());}}}
