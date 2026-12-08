@@ -589,7 +589,7 @@ async function manageMessage(id,action,body=null){
 
 // Live Pilot 6: private Broadcast invalidation only. All content still comes from authorized RPCs.
 let liveEpoch=0, liveClient=null, liveChannel=null, liveTimer=null, liveWake=null, liveRetry=null, liveStatus='idle', sdkPromise=null;
-function liveLabel(state){liveStatus=state;const el=$('liveState');el.dataset.state=state;el.textContent=({idle:'Connecting…',connecting:'Connecting…',live:'Live',fallback:'Syncing',offline:'Offline'})[state]||'Syncing';el.title=state==='live'?'Private Realtime channel connected':state==='fallback'?'Live connection unavailable; automatic refresh active':state==='offline'?'Waiting for internet connection':'Connecting to private announcement channel';}
+function liveLabel(state){liveStatus=state;const el=$('liveState');el.dataset.state=state;el.textContent=({idle:'Connecting…',connecting:'Connecting…',live:'Live',fallback:'Syncing',offline:'Offline'})[state]||'Syncing';el.title=state==='live'?'Private Realtime channel connected':state==='fallback'?'Live connection unavailable; automatic refresh active':state==='offline'?'Waiting for internet connection':'Connecting to secure live conversation';}
 function liveEligible(){return !!(session&&active&&channel()&&!document.hidden&&navigator.onLine!==false);}
 function loadSDK(){
     if(window.supabase?.createClient)return Promise.resolve(window.supabase);
@@ -609,7 +609,7 @@ function scheduleSync(e,delay=220){
 }
 function periodic(e){
     clearTimeout(liveTimer);
-    if(e!==liveEpoch||!liveEligible())return;
+    if(e!==liveEpoch||!liveEligible()||isDM(active))return; // Existing inbox timer remains private fallback.
     const delay=liveStatus==='live'?90000+Math.random()*30000:25000+Math.random()*10000;
     liveTimer=setTimeout(async()=>{
         if(e!==liveEpoch||!liveEligible())return;
@@ -622,9 +622,9 @@ function periodic(e){
     },delay);
 }
 async function startLive(){
-    stopLive();if(!liveEligible())return;if(isDM(active)){liveLabel('fallback');return;}const e=liveEpoch,c=active,who=session.user.id;
+    stopLive();if(!liveEligible())return;const e=liveEpoch,c=active,who=session.user.id,dm=isDM(c);
     // Read-only student accounts share their existing authorized topic connection.
-    if(summaryRealtimeTopics().length){ensureSummaryRealtime();updateSharedChatStatus();scheduleSync(e,0);periodic(e);return;}
+    if(summaryRealtimeTopics().includes(dm?dmRealtimeTopic(who):c)){ensureSummaryRealtime();updateSharedChatStatus();scheduleSync(e,0);periodic(e);return;}
     liveLabel('connecting');periodic(e);
     try{
         const sdk=await loadSDK();if(e!==liveEpoch||!liveEligible()||active!==c)return;
@@ -633,13 +633,13 @@ async function startLive(){
         liveClient=client;
         await client.realtime.setAuth(jwt);
         if(e!==liveEpoch||!liveEligible()||active!==c){try{client.realtime.disconnect();}catch{}return;}
-        const ch=client.channel('hmu-ann:'+c,{config:{private:true,broadcast:{self:false}}});liveChannel=ch;
-        ch.on('broadcast',{event:'announcement_changed'},()=>{scheduleSync(e);queueSummaries();}).subscribe(status=>{
+        const ch=client.channel(dm?dmRealtimeTopic(who):'hmu-ann:'+c,{config:{private:true,broadcast:{self:false}}});liveChannel=ch;
+        ch.on('broadcast',{event:dm?'private_changed':'announcement_changed'},event=>{if(e!==liveEpoch||!liveEligible()||session?.user.id!==who||active!==c)return;if(dm)dmRealtimeSignal(event?.payload,who);else{scheduleSync(e);queueSummaries();}}).subscribe(status=>{
             if(e!==liveEpoch||!liveEligible())return;
-            if(status==='SUBSCRIBED'){liveLabel('live');scheduleSync(e,0);queueSummaries();periodic(e);}
+            if(status==='SUBSCRIBED'){liveLabel('live');if(dm)dmRealtimeSignal(null,who);else{scheduleSync(e,0);queueSummaries();}periodic(e);}
             else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){liveLabel('fallback');periodic(e);clearTimeout(liveRetry);liveRetry=setTimeout(()=>{if(e===liveEpoch&&liveEligible()&&liveStatus!=='live')startLive();},35000+Math.random()*10000);}
         });
-    }catch(e2){if(e===liveEpoch&&liveEligible()){if(liveClient){try{liveClient.realtime.disconnect();}catch{}liveClient=liveChannel=null;}liveLabel('fallback');periodic(e);}}
+    }catch(e2){if(e===liveEpoch&&liveEligible()){if(liveClient){try{liveClient.realtime.disconnect();}catch{}liveClient=liveChannel=null;}liveLabel('fallback');periodic(e);if(dm){clearTimeout(liveRetry);liveRetry=setTimeout(()=>{if(e===liveEpoch&&liveEligible()&&liveStatus!=='live')startLive();},35000+Math.random()*10000);}}}
 }
 function resumeLive(){if(liveEligible()){startLive();scheduleSync(liveEpoch,0);}else stopLive();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLive();else resumeLive();});
@@ -700,7 +700,7 @@ function summaryRealtimeTopics(){
     if(!summaryEligible()||!all.length||all.length>3||all.some(c=>c.can_publish!==false))return [];
     const ids=all.map(c=>c.channel_id);
     if(ids.some(id=>typeof id!=='string'||!/^medicine:(?:college|s[1-6]:(?:all|g[1-8]))$/.test(id)))return [];
-    return [...new Set(ids)].sort();
+    return [...new Set([...ids,dmRealtimeTopic(session.user.id)])].sort();
 }
 function summaryRealtimeCurrent(ticket){
     return summaryRealtime===ticket&&session===ticket.owner&&summaryRealtimeTopics().join('|')===ticket.key;
@@ -711,8 +711,9 @@ function stopSummaryRealtime(){
     if(ticket?.client){try{ticket.client.realtime.disconnect();}catch{}}
 }
 function updateSharedChatStatus(){
-    if(!liveEligible()||!summaryRealtimeTopics().includes(active))return;
-    const status=summaryRealtime?.statuses.get(active);
+    if(!liveEligible())return;const key=isDM(active)?dmRealtimeTopic(session.user.id):active;
+    if(!summaryRealtimeTopics().includes(key))return;
+    const status=summaryRealtime?.statuses.get(key);
     const next=status==='SUBSCRIBED'?'live':status==='connecting'?'connecting':'fallback';
     if(liveStatus!==next){liveLabel(next);periodic(liveEpoch);}
 }
@@ -744,10 +745,12 @@ function ensureSummaryRealtime(){
             await client.realtime.setAuth(jwt);
             if(!summaryRealtimeCurrent(ticket)){try{client.realtime.disconnect();}catch{}return;}
             for(const id of topics){
-                const ch=client.channel('hmu-ann:'+id,{config:{private:true,broadcast:{self:false}}});
-                ch.on('broadcast',{event:'announcement_changed'},()=>{
+                const dm=id===dmRealtimeTopic(ticket.owner.user.id);
+                const ch=client.channel(dm?id:'hmu-ann:'+id,{config:{private:true,broadcast:{self:false}}});
+                ch.on('broadcast',{event:dm?'private_changed':'announcement_changed'},event=>{
                     if(!summaryRealtimeCurrent(ticket))return;
                     try{if(parent.__hmuAnnouncementsBridge.identity(window).id!==ticket.owner.user.id)return;}catch{return;}
+                    if(dm){dmRealtimeSignal(event?.payload,ticket.owner.user.id);return;}
                     queueSummaries(0);
                     // Hint only on an actual private broadcast (not on a parent refresh).
                     try{parent.__hmuAnnouncementsBridge.inboxChanged?.(window,ticket.owner.user.id);}catch{}
@@ -757,9 +760,10 @@ function ensureSummaryRealtime(){
                     ticket.statuses.set(id,status);
                     if(status==='SUBSCRIBED'){
                         // Catch up after joining, including events during initial loading or reconnection.
-                        queueSummaries(0);if(active===id)scheduleSync(liveEpoch,0);
-                        if([...ticket.statuses.values()].every(v=>v==='SUBSCRIBED')){clearTimeout(summaryRealtimeRetry);summaryRealtimeRetry=null;}
-                    }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))retrySummaryRealtime(ticket);
+                        if(dm)dmRealtimeSignal(null,ticket.owner.user.id);else{queueSummaries(0);if(active===id)scheduleSync(liveEpoch,0);}
+                        if([...ticket.statuses].filter(([key])=>key!==dmRealtimeTopic(ticket.owner.user.id)).every(([,v])=>v==='SUBSCRIBED')){clearTimeout(summaryRealtimeRetry);summaryRealtimeRetry=null;}
+                    }else if(!dm&&['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))retrySummaryRealtime(ticket);
+                    // Private-topic failure keeps existing group topics connected. SDK rejoin and the existing inbox timer recover private updates.
                     updateSharedChatStatus();
                 });
             }
@@ -818,7 +822,19 @@ function commSummary(id){return isDM(id)?dmSummaries.get(id):summaries.get(id);}
 function dmReset(){commHidden.clear();commHideBusy=false;dmVersion++;dmFlight=false;dmQueued=false;dmUnavailable=false;dmLastFetch=0;dmChannels=[];dmSummaries.clear();dmOffset=0;dmMore=false;commCounts.clear();dmReadFlight.clear();dmReadLocal.clear();dmJustOpened.clear();commMemberEpoch++;}
 function dmConvert(r){if(!r||!ATTACH_UUID.test(r.thread_id)||typeof r.title!=='string')return null;return {channel_id:'dm:'+r.thread_id,title:r.title,scope:'private',college:'medicine',stage:Number(r.stage)||null,group_no:null,can_publish:r.can_publish===true};}
 function dmApply(data,append=false){const next=append?new Map(dmChannels.map(c=>[c.channel_id,c])):new Map(),sums=append?new Map(dmSummaries):new Map();for(const r of data){const c=dmConvert(r);if(!c||commHidden.has(c.channel_id))continue;next.set(c.channel_id,c);const local=dmReadLocal.get(c.channel_id)||0;let a={...r,channel_id:c.channel_id};if(idNumber(a.latest_message_id)<=local)a.unread_count=0;sums.set(c.channel_id,a);}for(const [id,entry] of dmJustOpened){if(next.has(id))dmJustOpened.delete(id);else if(Date.now()-entry.at<20000){next.set(id,entry.channel);}else dmJustOpened.delete(id);}dmChannels=[...next.values()];dmSummaries=sums;}
-async function dmRefresh(more=false,force=false){
+// Broadcasts are invalidation hints, not message data or authorization. All reads remain RPCs.
+function dmRealtimeTopic(owner){return 'hmu-dm-user:'+owner;}
+function dmRealtimeSignal(payload,owner){
+ if(!summaryEligible()||session?.user.id!==owner)return;
+ try{if(parent!==window&&parent.__hmuAnnouncementsBridge.identity(window).id!==owner)return;}catch{return;}
+ const thread=payload?.thread_id;
+ if(payload!=null&&(!ATTACH_UUID.test(typeof thread==='string'?thread:'')))return;
+ const direct=isDM(active)&&channel()&&(payload==null||active==='dm:'+thread)?active:null;
+ // Match group chat latency: refresh the open chat directly, in parallel with its inbox summary.
+ if(direct)scheduleSync(liveEpoch,0);
+ void dmRefresh(false,true,direct);
+}
+async function dmRefresh(more=false,force=false,direct=null){
  if(!summaryEligible())return;
  if(dmFlight){if(force)dmQueued=true;return;}
  if(!more&&!force&&Date.now()-dmLastFetch<15000)return;
@@ -833,7 +849,7 @@ async function dmRefresh(more=false,force=false){
    const wasUnavailable=dmUnavailable;dmUnavailable=false;const old=JSON.stringify([dmChannels,[...dmSummaries]]);dmApply(combined,more);dmOffset=more?offset+data.length:combined.length;dmMore=!end;dmLastFetch=Date.now();
    if(isDM(active)&&!channel()&&!busy){closeChat();toast('Private conversation access changed');}
    if(old!==JSON.stringify([dmChannels,[...dmSummaries]])||more||wasUnavailable){sidebar();try{parent.__hmuAnnouncementsBridge.inboxChanged?.(window,owner);}catch{}}
-   if(isDM(active)&&channel()&&!busy&&!loading){const now=dmSummaries.get(active);if(idNumber(now?.latest_message_id)!==idNumber(rows.at(-1)?.message_id)||String(now?.message_revision??0)!==dmRenderedRevision)void load(false,true);}
+   if(isDM(active)&&active!==direct&&channel()&&!busy&&!loading){const now=dmSummaries.get(active);if(idNumber(now?.latest_message_id)!==idNumber(rows.at(-1)?.message_id)||String(now?.message_revision??0)!==dmRenderedRevision)void load(false,true);}
  }catch(e){if(current()){if(more)toast('Could not load more conversations. Try again.');if(!dmUnavailable){dmUnavailable=true;sidebar();}}/* Existing channels stay available. */}
  finally{if(v===dmVersion){dmFlight=false;if(dmQueued){dmQueued=false;void dmRefresh(false,true);}}}
 }
