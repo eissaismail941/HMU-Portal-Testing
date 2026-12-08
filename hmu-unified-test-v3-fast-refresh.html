@@ -6561,9 +6561,9 @@ function inboxPaint(){
   for(const n of inboxRows){
     const dt=new Date(n.created_at),day=dt.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
     if(day!==lastDay){inboxList.append(make('div',day,'hp-inbox-day'));lastDay=day;}
-    const row=make('button',undefined,'hp-inbox-item'+(!n.read_at?' hp-inbox-unread':''));row.type='button';row.setAttribute('aria-label',(n.read_at?'':'Unread: ')+(n.kind==='announcement'?'New '+n.channel_title+' announcement: ':'')+n.title);
+    const row=make('button',undefined,'hp-inbox-item'+(!n.read_at?' hp-inbox-unread':''));row.type='button';row.setAttribute('aria-label',(n.read_at?'':'Unread: ')+(n.kind==='announcement'?(n.channel_id?.startsWith('dm:')?'Private message from '+n.channel_title+': ':'New '+n.channel_title+' announcement: '):'')+n.title);
     const symbol=make('span',undefined,'hp-inbox-icon');symbol.innerHTML=n.kind==='timetable'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m2 0h3"/></svg>':n.kind==='announcement'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.4-3.2A7.5 7.5 0 1 1 20 11.5Z M9 10h6M9 13h4"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></svg>';
-    const words=make('span',undefined,'hp-inbox-words');words.append(make('span',n.kind==='timetable'?n.heading:n.kind==='announcement'?(n.channel_title==='All groups'?'New Stage '+n.stage+' announcement':n.channel_title==='All Medicine students'?'New Medicine announcement':'New '+n.channel_title+' announcement'):'New '+n.subject+' lecture','hp-inbox-heading'),make('span',n.title+(n.label?' · '+n.label:''),'hp-inbox-title'),make('span',dt.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),'hp-inbox-time'));
+    const words=make('span',undefined,'hp-inbox-words');words.append(make('span',n.kind==='timetable'?n.heading:n.kind==='announcement'?(n.channel_id?.startsWith('dm:')?'Private message · '+n.channel_title:n.channel_title==='All groups'?'New Stage '+n.stage+' announcement':n.channel_title==='All Medicine students'?'New Medicine announcement':'New '+n.channel_title+' announcement'):'New '+n.subject+' lecture','hp-inbox-heading'),make('span',n.title+(n.label?' · '+n.label:''),'hp-inbox-title'),make('span',dt.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),'hp-inbox-time'));
     row.append(symbol,words);if(!n.read_at)row.append(make('span',undefined,'hp-inbox-blue-dot'));
     row.onclick=()=>n.kind==='timetable'?inboxOpenTimetable(n):n.kind==='announcement'?inboxOpenAnnouncement(n):inboxOpenLecture(n);inboxList.append(row);
   }
@@ -6572,7 +6572,7 @@ function inboxPaint(){
 function inboxReset(owner=null){annInboxSnapshot=null;inboxEpoch++;inboxOwner=owner;inboxRows=[];annInboxPositions=[];inboxUnread=0;annBadgeUnread=0;annBadgeReady=false;inboxReady=false;inboxLoading=false;inboxWriting=false;inboxError='';inboxTarget=null;inboxPaint();}
 async function inboxRPC(name,body,owner,epoch){const t=await token();if(account!==owner||epoch!==inboxEpoch||!inboxCurrent())throw Error('Account changed');return api('/rest/v1/rpc/'+name,{method:'POST',body,token:t});}
 // Fetch two independent authorized inboxes. An announcement failure never hides working lecture notifications.
-const inboxChannel=/^medicine:(?:college|s[1-6]:(?:all|g[1-8]))$/;
+const inboxChannel=/^(?:medicine:(?:college|s[1-6]:(?:all|g[1-8]))|dm:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 function validAnnPosition(x){return x&&inboxChannel.test(x.channel_id)&&Number.isSafeInteger(x.message_id)&&x.message_id>0;}
 async function refreshInbox(){
   if(!inboxCurrent()||inboxLoading||inboxWriting)return;const owner=inboxOwner,epoch=inboxEpoch;
@@ -6580,7 +6580,7 @@ async function refreshInbox(){
   try{
     const [lecture,ann,timetable]=await Promise.allSettled([
       inboxRPC('hmu_pilot_inbox_list',{},owner,epoch),
-      inboxRPC('hmu_ann_pilot_inbox_list_v2',{},owner,epoch),
+      inboxRPC('hmu_comm_notification_inbox',{},owner,epoch),
       inboxRPC('hmu_tt_inbox_list_v1',{},owner,epoch)
     ]);
     if(epoch!==inboxEpoch||!inboxCurrent())return;
@@ -6659,7 +6659,7 @@ async function markInbox(ids,explicitPositions=null,optimistic=false,ttIds=ids==
   try{
     const jobs=ids===null||ids.length?[inboxRPC('hmu_pilot_inbox_read',{p_ids:ids},owner,writeEpoch)]:[];
     if(ttIds===null||ttIds.length)jobs.push(inboxRPC('hmu_tt_inbox_read_v1',{p_ids:ttIds},owner,writeEpoch).then(v=>{if(!Number.isInteger(v)||v<0)throw Error('Read failed');}));
-    jobs.push(...positions.map(p=>inboxRPC('hmu_ann_pilot_mark_notification_read',{p_channel_id:p.channel_id,p_seen_message_id:p.message_id},owner,writeEpoch).then(v=>{if(v!==true)throw Error('Read failed');})));
+    jobs.push(...positions.map(p=>inboxRPC('hmu_comm_notification_read',{p_channel_id:p.channel_id,p_seen_message_id:p.message_id},owner,writeEpoch).then(v=>{if(v!==true)throw Error('Read failed');})));
     const results=await Promise.allSettled(jobs);
     if(results.some(x=>x.status==='rejected'))throw Error('Some notifications could not be marked as read');
   }catch{if(writeEpoch===inboxEpoch&&inboxCurrent()){
@@ -6673,7 +6673,7 @@ async function inboxOpenAnnouncement(n){
   const owner=inboxOwner,epoch=inboxEpoch;
   if(!annApproved)await annCheck();
   if(owner!==inboxOwner||epoch!==inboxEpoch||!inboxCurrent()||!annApproved)return;
-  closePush();annOpen(n.channel_id);
+  closePush();if(n.channel_id.startsWith('dm:'))annHide();annOpen(n.channel_id);
 }
 function inboxOpenTimetable(n){
   if(!inboxCurrent()||!inboxRows.includes(n)||n.kind!=='timetable'||!ttEligible())return;
@@ -6737,7 +6737,7 @@ function annEligible(){return !!(account&&auth?.user?.id&&(isSuper()||scope.some
 function annHide(){annProfileClose();const wasOpen=!!annFrame;annFrame?.remove();annFrame=null;annOwner=null;annRequestedChannel=null;if(annDialog.open)annDialog.close();document.body.classList.remove('hp-ann-open');if(wasOpen&&annApproved&&inboxCurrent())void refreshInbox();}
 function annClearHash(){if(location.hash===ANN_HASH){const state={...(history.state||{})};delete state.hpAnnEntry;history.replaceState(state,'',location.pathname+location.search);}}
 function annClose(){annHide();if(location.hash===ANN_HASH){if(history.state?.hpAnnEntry===true)history.back();else annClearHash();}annButton.focus();}
-function annShow(){if(!annEligible()||!annApproved||annFrame)return;closeProfile();closePush();closeNav();annOwner=auth.user.id;el('hp-ann-avatar').textContent=el('hp-account-avatar').textContent||'H';const frame=document.createElement('iframe');frame.title='HMU Announcements';frame.referrerPolicy='no-referrer';const target=new URL('./hmu-announcements-communication-v3.html',location.href);target.searchParams.set('v','39');if(annRequestedChannel)target.searchParams.set('channel',annRequestedChannel);annRequestedChannel=null;frame.src=target.href;annFrame=frame;(studentSidebarWorkspace()?annDialog.show():annDialog.showModal());document.body.classList.add('hp-ann-open');annSlot.replaceChildren(frame);}
+function annShow(){if(!annEligible()||!annApproved||annFrame)return;closeProfile();closePush();closeNav();annOwner=auth.user.id;el('hp-ann-avatar').textContent=el('hp-account-avatar').textContent||'H';const frame=document.createElement('iframe');frame.title='HMU Announcements';frame.referrerPolicy='no-referrer';const target=new URL('./hmu-announcements-communication-v3.html',location.href);target.searchParams.set('v','40');if(annRequestedChannel)target.searchParams.set('channel',annRequestedChannel);annRequestedChannel=null;frame.src=target.href;annFrame=frame;(studentSidebarWorkspace()?annDialog.show():annDialog.showModal());document.body.classList.add('hp-ann-open');annSlot.replaceChildren(frame);}
 function annRoute(){if(location.hash===ANN_HASH&&annApproved&&annEligible())annShow();else if(location.hash!==ANN_HASH)annHide();}
 function annOpen(channel){if(!annApproved||!annEligible())return;annRequestedChannel=typeof channel==='string'&&inboxChannel.test(channel)?channel:null;if(location.hash!==ANN_HASH)history.pushState({...history.state,hpAnnEntry:true},'',ANN_HASH);annRoute();}
 function annValid(caller,owner){return !!(annFrame&&caller===annFrame.contentWindow&&annDialog.open&&annEligible()&&annApproved&&annOwner===auth.user.id&&(!owner||owner===annOwner));}
@@ -6748,6 +6748,7 @@ function annSummaryRefreshHint(){
 }
 window.__hmuAnnouncementsBridge=Object.freeze({
   identity(caller){if(!annValid(caller))throw Error('Portal session unavailable');return {id:annOwner};},
+  inboxChanged(caller,owner){if(annValid(caller,owner)&&inboxCurrent())void refreshInbox();},
   async access(caller,owner){if(!annValid(caller,owner))throw Error('Portal session unavailable');const value=await token();if(!annValid(caller,owner))throw Error('Portal session changed');return value;}
 });
 async function annCheck(){const e=++annEpoch;annApproved=false;annCheckPending=false;annButton.disabled=true;const eligible=annEligible();annButton.hidden=!(eligible&&account?.role==='student');if(!eligible){annHide();if(document.documentElement.dataset.hpRefreshPanel==='announcements')annClearHash();hpsSync();return;}const owner=auth.user.id;annCheckPending=true;try{const t=await token();if(e!==annEpoch||auth?.user?.id!==owner||!annEligible())return;const rows=await api('/rest/v1/rpc/hmu_ann_pilot_channels',{method:'POST',body:{},token:t});if(e!==annEpoch||auth?.user?.id!==owner||!annEligible())return;annApproved=Array.isArray(rows)&&rows.length>0;annButton.hidden=!annApproved;annButton.disabled=!annApproved;if(annApproved)annRoute();else if(location.hash===ANN_HASH){annClearHash();alert('Announcements are not enabled for this account yet.');}}catch{if(e===annEpoch&&location.hash===ANN_HASH){annClearHash();alert('Could not verify announcement access. Reopen the portal and try again.');}}finally{if(e===annEpoch){annCheckPending=false;annButton.hidden=!annApproved;annButton.disabled=!annApproved;hpsSync();}}}
